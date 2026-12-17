@@ -1,0 +1,3219 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>夏の花火大会 — 伝統日本花火 HDR 物理模擬器</title>
+<style>
+  :root {
+    --bg-ink: #03050d;
+    --gold: #f4dfaa;
+    --gold-bright: #fff1cc;
+    --gold-dim: rgba(244, 223, 170, 0.58);
+    --vermilion: #d94a38;
+    --panel-bg: rgba(7, 11, 24, 0.78);
+    --panel-border: rgba(244, 223, 170, 0.24);
+    --text-main: #edf1ff;
+    --text-sub: #9ba6c9;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: var(--bg-ink);
+    font-family: 'Yu Mincho', 'Hiragino Mincho ProN', 'Noto Serif TC', 'PMingLiU', Georgia, serif;
+    color: var(--text-main);
+  }
+
+  #glCanvas {
+    position: fixed; inset: 0; width: 100%; height: 100%; display: block;
+    cursor: crosshair;
+  }
+
+  /* ---- Opening Title Curtain ---- */
+  #overlay {
+    position: fixed; inset: 0; z-index: 100;
+    background: radial-gradient(ellipse at 50% 42%, rgba(12, 18, 42, 0.84) 0%, rgba(3, 5, 13, 0.96) 72%, rgba(2, 3, 9, 0.99) 100%);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    backdrop-filter: blur(8px);
+    transition: opacity 1.1s cubic-bezier(0.22, 1, 0.36, 1), visibility 1.1s ease;
+    padding: 24px;
+  }
+  #overlay.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+
+  .crest {
+    width: 58px; height: 58px; border-radius: 50%;
+    border: 1px solid rgba(244, 223, 170, 0.45);
+    display: flex; align-items: center; justify-content: center;
+    margin-bottom: 18px; position: relative;
+    box-shadow: 0 0 36px rgba(255, 195, 90, 0.25), inset 0 0 18px rgba(244, 223, 170, 0.14);
+  }
+  .crest::before {
+    content: ''; position: absolute; inset: 5px; border-radius: 50%;
+    border: 1px dashed rgba(244, 223, 170, 0.35);
+  }
+  .crest span { color: var(--gold); font-size: 1.4rem; letter-spacing: 0; }
+
+  .kicker {
+    font-size: 0.78rem; letter-spacing: 0.45em; color: var(--gold-dim);
+    text-transform: uppercase; margin-bottom: 14px;
+  }
+  #overlay h1 {
+    font-size: clamp(2.3rem, 5.6vw, 4.4rem); font-weight: 600;
+    letter-spacing: 0.34em; text-indent: 0.34em;
+    color: var(--gold-bright);
+    text-shadow: 0 0 28px rgba(255, 200, 96, 0.5), 0 0 70px rgba(235, 130, 50, 0.24);
+    margin-bottom: 10px; text-align: center;
+  }
+  #overlay .subtitle {
+    font-size: clamp(0.95rem, 2vw, 1.18rem); letter-spacing: 0.32em; text-indent: 0.32em;
+    color: #c5d1f5; margin-bottom: 26px; text-align: center;
+  }
+  #overlay .feature-pills {
+    display: flex; flex-wrap: wrap; justify-content: center; gap: 10px;
+    max-width: 640px; margin-bottom: 34px;
+  }
+  .pill {
+    font-size: 0.78rem; letter-spacing: 0.12em; color: #b9c5e8;
+    padding: 5px 14px; border-radius: 999px;
+    background: rgba(20, 28, 58, 0.55); border: 1px solid rgba(244, 223, 170, 0.22);
+  }
+
+  .start-btn {
+    position: relative; padding: 15px 62px;
+    font-family: inherit; font-size: 1.28rem; font-weight: 600;
+    letter-spacing: 0.55em; text-indent: 0.55em;
+    color: var(--gold-bright);
+    background: linear-gradient(135deg, rgba(168, 122, 45, 0.35), rgba(32, 38, 76, 0.78));
+    border: 1px solid rgba(244, 223, 170, 0.75); border-radius: 999px;
+    cursor: pointer; transition: all 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+    box-shadow: 0 0 36px rgba(255, 196, 94, 0.22), inset 0 0 18px rgba(255, 225, 150, 0.14);
+  }
+  .start-btn:hover {
+    transform: translateY(-2px) scale(1.04);
+    background: linear-gradient(135deg, rgba(210, 150, 52, 0.52), rgba(66, 44, 20, 0.85));
+    box-shadow: 0 0 54px rgba(255, 195, 86, 0.45), inset 0 0 24px rgba(255, 232, 168, 0.28);
+  }
+
+  /* ---- Top Navigation Bar ---- */
+  #topbar {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 40;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 14px 22px;
+    background: linear-gradient(to bottom, rgba(3, 6, 16, 0.78) 0%, rgba(3, 6, 16, 0.25) 68%, transparent 100%);
+    pointer-events: none; transition: opacity 0.45s ease, transform 0.45s ease;
+  }
+  #topbar > * { pointer-events: auto; }
+  body.zen-mode #topbar,
+  body.zen-mode #panel,
+  body.zen-mode #manualBar,
+  body.zen-mode #actBanner { opacity: 0; pointer-events: none; transform: translateY(-10px); }
+
+  .brand-wrap { display: flex; align-items: baseline; gap: 12px; }
+  .brand {
+    font-size: 1.12rem; font-weight: 600; letter-spacing: 0.24em;
+    color: var(--gold); text-shadow: 0 0 14px rgba(244, 223, 170, 0.35);
+    white-space: nowrap;
+  }
+  .act-chip {
+    font-size: 0.76rem; letter-spacing: 0.16em; color: #bfc9ea;
+    padding: 3px 11px; border-radius: 999px;
+    background: rgba(14, 20, 44, 0.62); border: 1px solid rgba(244, 223, 170, 0.2);
+    white-space: nowrap;
+  }
+
+  .mode-switch {
+    display: flex; gap: 4px; padding: 4px; border-radius: 999px;
+    background: rgba(8, 12, 28, 0.72); border: 1px solid var(--panel-border);
+    backdrop-filter: blur(10px);
+  }
+  .mode-btn {
+    padding: 6px 17px; border-radius: 999px; border: 1px solid transparent;
+    background: transparent; color: var(--text-sub);
+    font-family: inherit; font-size: 0.85rem; letter-spacing: 0.1em;
+    cursor: pointer; transition: all 0.22s ease; white-space: nowrap;
+  }
+  .mode-btn:hover { color: var(--text-main); }
+  .mode-btn.active {
+    background: rgba(244, 223, 170, 0.17);
+    border-color: rgba(244, 223, 170, 0.48);
+    color: var(--gold-bright);
+    box-shadow: 0 0 14px rgba(244, 223, 170, 0.18);
+  }
+
+  .tool-actions { display: flex; gap: 8px; align-items: center; }
+  .icon-btn {
+    height: 36px; min-width: 36px; padding: 0 10px; border-radius: 999px;
+    border: 1px solid var(--panel-border);
+    background: rgba(8, 12, 28, 0.72); color: var(--gold);
+    cursor: pointer; font-family: inherit; font-size: 0.88rem;
+    display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    backdrop-filter: blur(10px); transition: all 0.2s ease;
+  }
+  .icon-btn:hover { background: rgba(244, 223, 170, 0.18); border-color: rgba(244, 223, 170, 0.55); transform: translateY(-1px); }
+  .icon-btn.accent {
+    background: linear-gradient(135deg, rgba(185, 124, 38, 0.45), rgba(110, 48, 32, 0.55));
+    border-color: rgba(255, 206, 120, 0.55); color: #fff2d2;
+    font-size: 0.8rem; letter-spacing: 0.12em; padding: 0 14px;
+  }
+
+  /* Zen Exit Button */
+  #zenExitBtn {
+    position: fixed; top: 14px; right: 18px; z-index: 60;
+    opacity: 0; pointer-events: none; transition: opacity 0.3s ease;
+  }
+  body.zen-mode #zenExitBtn { opacity: 0.45; pointer-events: auto; }
+  body.zen-mode #zenExitBtn:hover { opacity: 1; }
+
+  /* ---- Act Banner & Toast ---- */
+  #actBanner {
+    position: fixed; left: 50%; top: 76px; transform: translateX(-50%) translateY(-8px);
+    z-index: 45; text-align: center; pointer-events: none;
+    opacity: 0; transition: opacity 0.8s ease, transform 0.8s ease;
+  }
+  #actBanner.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  #actBanner .act-num {
+    font-size: 0.76rem; letter-spacing: 0.42em; color: var(--gold-dim); margin-bottom: 4px;
+  }
+  #actBanner .act-title {
+    font-size: clamp(1.2rem, 2.4vw, 1.7rem); letter-spacing: 0.32em; text-indent: 0.32em;
+    color: var(--gold-bright);
+    text-shadow: 0 0 24px rgba(255, 200, 100, 0.55), 0 2px 10px rgba(0, 0, 0, 0.85);
+  }
+
+  #toast {
+    position: fixed; left: 50%; top: 68px; transform: translateX(-50%) translateY(-8px);
+    z-index: 55; padding: 8px 22px; border-radius: 999px;
+    font-size: 0.9rem; letter-spacing: 0.16em;
+    background: rgba(8, 12, 28, 0.88); border: 1px solid var(--panel-border);
+    color: var(--gold-bright); box-shadow: 0 8px 30px rgba(0, 0, 0, 0.65);
+    opacity: 0; pointer-events: none; transition: all 0.35s ease;
+    white-space: nowrap;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* ---- Manual Free-Launch Quick Bar ---- */
+  #manualBar {
+    position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 40;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px;
+    max-width: calc(100vw - 24px); padding: 10px 18px; border-radius: 16px;
+    background: var(--panel-bg); border: 1px solid var(--panel-border);
+    backdrop-filter: blur(12px); box-shadow: 0 12px 42px rgba(0, 0, 0, 0.65);
+    transition: transform 0.38s ease, opacity 0.38s ease;
+  }
+  #manualBar.hidden { transform: translateX(-50%) translateY(130%); opacity: 0; pointer-events: none; }
+  .hint-txt { font-size: 0.78rem; color: var(--text-sub); letter-spacing: 0.08em; }
+
+  /* ---- Custom Director Panel ---- */
+  #panel {
+    position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 40;
+    width: min(980px, calc(100vw - 24px));
+    background: var(--panel-bg); border: 1px solid var(--panel-border);
+    border-radius: 18px; padding: 14px 20px;
+    box-shadow: 0 16px 56px rgba(0, 0, 0, 0.76); backdrop-filter: blur(14px);
+    transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+  }
+  #panel.hidden { transform: translateX(-50%) translateY(130%); opacity: 0; pointer-events: none; }
+
+  .panel-row { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: flex-end; margin-bottom: 10px; }
+  .panel-row:last-child { margin-bottom: 0; }
+
+  .field { display: flex; flex-direction: column; gap: 5px; }
+  .field label { font-size: 0.74rem; color: var(--text-sub); letter-spacing: 0.12em; }
+
+  select, input[type=number] {
+    background: rgba(14, 20, 46, 0.94); color: var(--text-main);
+    border: 1px solid var(--panel-border); border-radius: 8px;
+    padding: 6px 10px; font-family: inherit; font-size: 0.85rem; outline: none;
+  }
+  select:focus, input[type=number]:focus { border-color: var(--gold); }
+  input[type=range] { accent-color: var(--gold); width: 108px; cursor: pointer; }
+
+  .swatches { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .swatch {
+    width: 21px; height: 21px; border-radius: 50%; cursor: pointer;
+    border: 2px solid rgba(255, 255, 255, 0.18);
+    transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+  }
+  .swatch:hover { transform: scale(1.2); }
+  .swatch.active { border-color: #ffffff; box-shadow: 0 0 12px rgba(255, 255, 255, 0.85); transform: scale(1.12); }
+
+  .btn {
+    padding: 7px 14px; border-radius: 9px; cursor: pointer;
+    font-size: 0.83rem; font-family: inherit; letter-spacing: 0.08em;
+    background: rgba(24, 32, 70, 0.85); color: var(--text-main);
+    border: 1px solid var(--panel-border); transition: all 0.2s ease;
+  }
+  .btn:hover { background: rgba(75, 58, 28, 0.85); color: var(--gold-bright); border-color: rgba(244, 223, 170, 0.55); }
+  .btn.primary {
+    background: linear-gradient(135deg, rgba(176, 126, 42, 0.72), rgba(92, 62, 20, 0.88));
+    color: #fff8e6; border-color: rgba(244, 223, 170, 0.6); font-weight: 600;
+  }
+  .btn.danger { background: rgba(125, 32, 38, 0.72); color: #ffd0d0; border-color: rgba(255, 115, 115, 0.35); }
+
+  #timeline {
+    display: flex; gap: 7px; overflow-x: auto; padding: 6px 2px 4px;
+    scrollbar-width: thin; scrollbar-color: rgba(244, 223, 170, 0.3) transparent;
+  }
+  #timeline .empty { color: #7480aa; font-size: 0.8rem; padding: 5px 0; }
+
+  .chip {
+    display: inline-flex; align-items: center; gap: 7px; padding: 4px 11px; flex-shrink: 0;
+    background: rgba(16, 22, 52, 0.9); border: 1px solid var(--panel-border);
+    border-radius: 999px; font-size: 0.78rem; color: var(--text-main);
+  }
+  .chip.playing { border-color: var(--gold); box-shadow: 0 0 12px rgba(244, 223, 170, 0.45); }
+  .chip .dot { width: 9px; height: 9px; border-radius: 50%; box-shadow: 0 0 7px currentColor; }
+  .chip button { background: none; border: none; color: #8c96be; cursor: pointer; font-size: 0.85rem; }
+  .chip button:hover { color: #ff7373; }
+
+  /* ---- Settings Modal ---- */
+  #settingsModal {
+    position: fixed; inset: 0; z-index: 90;
+    background: rgba(2, 4, 12, 0.62); backdrop-filter: blur(6px);
+    display: flex; align-items: center; justify-content: center;
+    opacity: 0; pointer-events: none; transition: opacity 0.28s ease;
+  }
+  #settingsModal.show { opacity: 1; pointer-events: auto; }
+  .modal-box {
+    width: min(460px, 92vw); background: rgba(8, 12, 28, 0.94);
+    border: 1px solid var(--panel-border); border-radius: 16px; padding: 22px 24px;
+    box-shadow: 0 20px 70px rgba(0, 0, 0, 0.85);
+  }
+  .modal-box h3 {
+    font-size: 1.15rem; color: var(--gold); letter-spacing: 0.22em;
+    margin-bottom: 18px; border-bottom: 1px solid var(--panel-border); padding-bottom: 10px;
+  }
+  .setting-row {
+    display: flex; justify-content: space-between; align-items: center;
+    gap: 12px; margin-bottom: 14px;
+  }
+  .setting-row label { font-size: 0.88rem; color: #dbe2fa; letter-spacing: 0.05em; }
+  .setting-note { font-size: 0.74rem; color: var(--text-sub); margin-top: 6px; line-height: 1.6; }
+
+  .u-hidden { display: none !important; }
+
+  @media (max-width: 780px) {
+    #topbar { padding: 10px 12px; flex-wrap: wrap; }
+    .act-chip { display: none; }
+    .brand { font-size: 0.98rem; }
+    .mode-btn { padding: 5px 11px; font-size: 0.78rem; }
+    .icon-btn.accent span { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<canvas id="glCanvas"></canvas>
+
+<!-- Opening Curtain -->
+<div id="overlay">
+  <div class="crest"><span>花</span></div>
+  <div class="kicker">Traditional Japanese Hanabi Simulator</div>
+  <h1>夏の花火大会</h1>
+  <div class="subtitle">～ 河口湖・大曲 伝統花火 物理光影引擎 ～</div>
+  <div class="feature-pills">
+    <span class="pill">3D 空氣阻力彈道</span>
+    <span class="pill">HDR 多重光暈與拖尾曳光</span>
+    <span class="pill">即時動態硝煙散射</span>
+    <span class="pill">湖面水波即時倒影</span>
+    <span class="pill">山谷殘響與聲速延遲音響</span>
+  </div>
+  <button id="startBtn" class="start-btn">開 演</button>
+</div>
+
+<!-- Top Navigation -->
+<div id="topbar">
+  <div class="brand-wrap">
+    <div class="brand">夏の花火大会</div>
+    <div id="actChip" class="act-chip">第一幕・夜空の幕開け</div>
+  </div>
+  <div class="mode-switch">
+    <button id="modeAuto" class="mode-btn active">自動大會</button>
+    <button id="modeManual" class="mode-btn">自由施放</button>
+    <button id="modeCustom" class="mode-btn">自訂節目單</button>
+  </div>
+  <div class="tool-actions">
+    <button id="finaleBtn" class="icon-btn accent" title="立即施放小高潮 (F)">✨ <span>速射高潮</span></button>
+    <button id="soundBtn" class="icon-btn" title="切換音效 (M)">🔊</button>
+    <button id="zenBtn" class="icon-btn" title="純淨鑑賞模式 (H)">👁</button>
+    <button id="settingsBtn" class="icon-btn" title="畫質與系統設定">⚙</button>
+  </div>
+</div>
+
+<button id="zenExitBtn" class="icon-btn" title="顯示介面 (H)">顯示介面</button>
+
+<div id="actBanner">
+  <div id="actNum" class="act-num">第一幕</div>
+  <div id="actTitle" class="act-title">夜空の幕開け</div>
+</div>
+
+<div id="toast"></div>
+
+<!-- Free Launch Quick Bar -->
+<div id="manualBar" class="hidden">
+  <div class="field">
+    <label>花火玉種</label>
+    <select id="manualTypeSel"></select>
+  </div>
+  <div class="field">
+    <label>炎色配色</label>
+    <select id="manualColorSel"></select>
+  </div>
+  <div class="field">
+    <label>玉型：<span id="manualSizeVal">尺玉</span></label>
+    <input type="range" id="manualSizeSlider" min="0" max="3" step="1" value="2">
+  </div>
+  <span class="hint-txt">點擊夜空任意位置發射 ｜ 空白鍵隨機齊發 ｜ F 鍵連發高潮</span>
+</div>
+
+<!-- Custom Show Director Panel -->
+<div id="panel" class="hidden">
+  <div class="panel-row">
+    <div class="field">
+      <label>花火種類</label>
+      <select id="typeSel"></select>
+    </div>
+    <div class="field">
+      <label>傳統炎色</label>
+      <div id="swatches" class="swatches"></div>
+    </div>
+    <div class="field">
+      <label>玉型：<span id="sizeVal">尺玉 (大)</span></label>
+      <input type="range" id="sizeSlider" min="0" max="3" step="1" value="2">
+    </div>
+    <div class="field">
+      <label>發射點：<span id="posVal">中央 (50%)</span></label>
+      <input type="range" id="posSlider" min="12" max="88" value="50">
+    </div>
+    <div class="field">
+      <label>秒數 (s)</label>
+      <input type="number" id="timeInput" min="0" max="300" step="0.5" value="0.5" style="width:76px;">
+    </div>
+  </div>
+  <div class="panel-row">
+    <button id="addBtn" class="btn primary">＋ 加入節目單</button>
+    <button id="randBtn" class="btn">🎲 隨機加入</button>
+    <button id="presetBtn" class="btn">📜 載入範例演目</button>
+    <button id="clearBtn" class="btn danger">清空</button>
+    <button id="playBtn" class="btn primary">▶ 播放自訂演目</button>
+    <button id="stopBtn" class="btn danger u-hidden">■ 停止</button>
+  </div>
+  <div id="timeline">
+    <span class="empty">節目單為空 — 可點擊「＋加入節目單」或「📜 載入範例演目」開始編排！</span>
+  </div>
+</div>
+
+<!-- Settings Modal -->
+<div id="settingsModal">
+  <div class="modal-box">
+    <h3>系統與光影設定</h3>
+    <div class="setting-row">
+      <label>光影與粒子密度</label>
+      <select id="qualitySel">
+        <option value="standard">流暢模式 (Standard)</option>
+        <option value="high" selected>高畫質模式 (High)</option>
+        <option value="ultra">極致攝影模式 (Ultra)</option>
+      </select>
+    </div>
+    <div class="setting-row">
+      <label>湖面即時水波倒影</label>
+      <select id="waterSel">
+        <option value="on" selected>開啟 (真實波紋折射)</option>
+        <option value="off">關閉</option>
+      </select>
+    </div>
+    <div class="setting-row">
+      <label>動態硝煙光影散射</label>
+      <select id="smokeSel">
+        <option value="on" selected>開啟 (真實煙霧受光)</option>
+        <option value="off">關閉</option>
+      </select>
+    </div>
+    <div class="setting-row">
+      <label>聲速物理延遲 (音速)</label>
+      <select id="audioDelaySel">
+        <option value="on" selected>開啟 (光先至、聲後聞)</option>
+        <option value="off">關閉 (即時發聲)</option>
+      </select>
+    </div>
+    <div class="setting-row">
+      <label>夏夜湖畔環境音</label>
+      <select id="ambienceSel">
+        <option value="on" selected>開啟 (微弱湖浪與夏蟲)</option>
+        <option value="off">關閉</option>
+      </select>
+    </div>
+    <div class="setting-row">
+      <label>大玉衝擊微震</label>
+      <select id="shakeSel">
+        <option value="on" selected>開啟</option>
+        <option value="off">關閉</option>
+      </select>
+    </div>
+    <div class="setting-note">
+      快捷鍵：空白鍵隨機發射 ｜ F 鍵速射高潮 ｜ M 鍵靜音 ｜ H 鍵隱藏介面
+    </div>
+    <div style="text-align:right; margin-top:18px;">
+      <button id="closeSettingsBtn" class="btn primary">套用並關閉</button>
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+
+/* ============================================================================
+   1. TRADITIONAL JAPANESE PYROTECHNIC PALETTE (炎色反応) & SHELL CATALOG
+   ============================================================================ */
+const COLORS = {
+  kogane:   { name: '黄金・錦',   hex: '#f5be58', core: [1.00, 0.90, 0.56], trail: [1.00, 0.62, 0.22], ember: [0.85, 0.28, 0.05] },
+  aka:      { name: '紅・深紅',   hex: '#ff4238', core: [1.00, 0.22, 0.18], trail: [1.00, 0.45, 0.24], ember: [0.75, 0.16, 0.08] },
+  ao:       { name: '瑠璃・蒼',   hex: '#3688ff', core: [0.22, 0.54, 1.00], trail: [0.34, 0.64, 1.00], ember: [0.28, 0.36, 0.85] },
+  midori:   { name: '翡翠・緑',   hex: '#3bf07a', core: [0.22, 1.00, 0.46], trail: [0.55, 0.95, 0.52], ember: [0.35, 0.68, 0.24] },
+  murasaki: { name: '江戸紫',     hex: '#c45cff', core: [0.78, 0.28, 1.00], trail: [0.84, 0.44, 0.96], ember: [0.58, 0.20, 0.72] },
+  sakura:   { name: '桜桃',       hex: '#ff82b4', core: [1.00, 0.46, 0.70], trail: [1.00, 0.68, 0.78], ember: [0.85, 0.38, 0.48] },
+  shiro:    { name: '銀白',       hex: '#e8f2ff', core: [0.94, 0.97, 1.00], trail: [0.78, 0.86, 1.00], ember: [0.65, 0.72, 0.85] },
+  daidai:   { name: '茜・橙',     hex: '#ff7e29', core: [1.00, 0.48, 0.14], trail: [1.00, 0.58, 0.22], ember: [0.82, 0.28, 0.06] },
+  asagi:    { name: '浅葱・碧',   hex: '#2ce8f5', core: [0.16, 0.92, 0.98], trail: [0.42, 0.90, 0.98], ember: [0.22, 0.58, 0.72] },
+  yamabuki: { name: '山吹・黄',   hex: '#ffd93d', core: [1.00, 0.86, 0.22], trail: [1.00, 0.66, 0.22], ember: [0.82, 0.38, 0.08] },
+  rainbow:  { name: '五彩・虹',   hex: 'linear-gradient(135deg,#ff4a4a,#ffd24a,#3ef07a,#3890ff,#c45cff)', core: [1.00, 0.92, 0.72], trail: [1.00, 0.74, 0.42], ember: [0.85, 0.36, 0.12] }
+};
+const COLOR_IDS = Object.keys(COLORS);
+const PRISM_IDS = ['aka', 'daidai', 'yamabuki', 'midori', 'asagi', 'ao', 'murasaki', 'sakura'];
+
+const SIZE_LABELS = ['三号玉 (小)', '五号玉 (中)', '尺玉 (大)', '三尺玉 (特大)'];
+const SIZE_SCALES = [0.72, 0.96, 1.24, 1.56];
+
+const TYPE_LIST = [
+  { id: 'yaeshin',        ja: '八重芯変化菊', desc: '三重同心花蕊、雙次變色、大曲競技名品' },
+  { id: 'shiniri',        ja: '芯入り菊',     desc: '經典雙色對比花心與細長木炭曳光尾' },
+  { id: 'nishikikamuro',  ja: '錦冠 (金柳)',  desc: '極長黃金錦絲緩垂至湖面，末梢閃耀裂響' },
+  { id: 'botan',          ja: '牡丹',         desc: '純淨高彩炎色星火，無長尾的璀璨花球' },
+  { id: 'senrin',         ja: '千輪菊',       desc: '空中四散小花彈，延遲齊放數十朵彩花' },
+  { id: 'yanagi',         ja: '銀柳',         desc: '優雅銀金流絲隨夜風徐徐飄垂' },
+  { id: 'ghost',          ja: '時差式鬼火',   desc: '星光如浪潮般自一側掃過夜空並變色閃現' },
+  { id: 'yashinoki',      ja: '大椰子',       desc: '粗壯金炭枝幹向四周炸裂垂落，火粉如雨' },
+  { id: 'hachi',          ja: '銀蜂',         desc: '螺旋急竄、發出蜂鳴微嘯的靈動火花群' },
+  { id: 'saturn',         ja: '土星環',       desc: '3D 隨機傾角星環圍繞鮮明核心行星' },
+  { id: 'sakura_shape',   ja: '型物・桜',     desc: '五瓣和風櫻花造型與點滅金蕊' },
+  { id: 'heart_shape',    ja: '型物・心',     desc: '立體微傾愛心造型與柔光星芒' },
+  { id: 'starmine',       ja: 'ワイドスターマイン', desc: '湖面多發射台扇形連射、層次遞進' },
+  { id: 'niagara',        ja: 'ナイアガラ大瀑布', desc: '橫越湖面的百米銀金火花瀑布與壯麗倒影' },
+  { id: 'sanjakudama',    ja: '昇り小花付・三尺玉', desc: '昇空附小花、壓倒性巨型多重錦菊終章' }
+];
+
+/* ============================================================================
+   2. SETTINGS & QUALITY STATE
+   ============================================================================ */
+const SETTINGS = {
+  quality: 'high',
+  waterReflection: true,
+  smokeEnabled: true,
+  audioDelay: true,
+  ambience: true,
+  cameraShake: true
+};
+
+const QUALITY_PROFILES = {
+  standard: { dprCap: 1.25, starMult: 0.72, sparkRate: 0.55, maxRibbons: 24000, maxQuads: 18000 },
+  high:     { dprCap: 1.65, starMult: 1.00, sparkRate: 0.85, maxRibbons: 40000, maxQuads: 28000 },
+  ultra:    { dprCap: 2.00, starMult: 1.30, sparkRate: 1.15, maxRibbons: 56000, maxQuads: 38000 }
+};
+
+function getProfile() { return QUALITY_PROFILES[SETTINGS.quality] || QUALITY_PROFILES.high; }
+
+/* ============================================================================
+   3. WEBGL MULTI-PASS HDR + BLOOM + SMOKE + RIPPLING WATER RENDERER
+   ============================================================================ */
+const canvas = document.getElementById('glCanvas');
+let gl = canvas.getContext('webgl2', { alpha: false, antialias: false, powerPreference: 'high-performance', depth: false, stencil: false });
+const isWebGL2 = !!gl;
+if (!gl) {
+  gl = canvas.getContext('webgl', { alpha: false, antialias: false, powerPreference: 'high-performance', depth: false, stencil: false });
+}
+if (!gl) {
+  alert('您的瀏覽器不支援 WebGL，無法啟動光影引擎。');
+}
+
+// Determine HDR half-float FBO availability
+let useHDRFBO = false;
+let fboInternalFormat = gl.RGBA;
+let fboType = gl.UNSIGNED_BYTE;
+if (isWebGL2) {
+  const extFloat = gl.getExtension('EXT_color_buffer_float');
+  const extHalf = gl.getExtension('EXT_color_buffer_half_float');
+  if (extFloat || extHalf) {
+    useHDRFBO = true;
+    fboInternalFormat = gl.RGBA16F;
+    fboType = gl.HALF_FLOAT;
+  }
+} else {
+  const extHalf = gl.getExtension('OES_texture_half_float');
+  const extLin = gl.getExtension('OES_texture_half_float_linear');
+  const extCB = gl.getExtension('EXT_color_buffer_half_float');
+  if (extHalf && extLin && extCB) {
+    useHDRFBO = true;
+    fboInternalFormat = gl.RGBA;
+    fboType = extHalf.HALF_FLOAT_OES;
+  }
+}
+
+function compileShader(type, src) {
+  const sh = gl.createShader(type);
+  gl.shaderSource(sh, src);
+  gl.compileShader(sh);
+  if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+    console.error('Shader compile error:', gl.getShaderInfoLog(sh), src);
+    return null;
+  }
+  return sh;
+}
+
+function createProgram(vs, fs) {
+  const p = gl.createProgram();
+  gl.attachShader(p, compileShader(gl.VERTEX_SHADER, vs));
+  gl.attachShader(p, compileShader(gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+    console.error('Program link error:', gl.getProgramInfoLog(p));
+    return null;
+  }
+  return p;
+}
+
+/* ---- Shader 1: Glowing Anti-Aliased Ribbon Trails ---- */
+const RIBBON_VS = `
+  attribute vec2 a_pos;
+  attribute vec2 a_uv;
+  attribute vec4 a_col;
+  uniform vec2 u_res;
+  varying vec2 v_uv;
+  varying vec4 v_col;
+  void main() {
+    vec2 clip = (a_pos / u_res) * 2.0 - 1.0;
+    clip.y = -clip.y;
+    gl_Position = vec4(clip, 0.0, 1.0);
+    v_uv = a_uv;
+    v_col = a_col;
+  }
+`;
+const RIBBON_FS = `
+  precision highp float;
+  varying vec2 v_uv;
+  varying vec4 v_col;
+  void main() {
+    float across = abs(v_uv.x);
+    if (across > 1.0) discard;
+    // Crisp incandescent thread core + delicate halo
+    float core = exp(-across * across * 16.0);
+    float glow = exp(-across * across * 3.2) * 0.34;
+    float intensity = (core * 1.15 + glow) * v_col.a;
+    vec3 col = v_col.rgb * intensity + vec3(1.0, 0.95, 0.86) * (core * core * v_col.a * 0.26);
+    gl_FragColor = vec4(col, 1.0);
+  }
+`;
+
+/* ---- Shader 2: Incandescent Stars, Sparks, Crackles & Burst Flashes ---- */
+const QUAD_VS = `
+  attribute vec2 a_pos;
+  attribute vec2 a_local;
+  attribute vec4 a_col;
+  attribute float a_kind;
+  uniform vec2 u_res;
+  varying vec2 v_local;
+  varying vec4 v_col;
+  varying float v_kind;
+  void main() {
+    vec2 clip = (a_pos / u_res) * 2.0 - 1.0;
+    clip.y = -clip.y;
+    gl_Position = vec4(clip, 0.0, 1.0);
+    v_local = a_local;
+    v_col = a_col;
+    v_kind = a_kind;
+  }
+`;
+const QUAD_FS = `
+  precision highp float;
+  varying vec2 v_local;
+  varying vec4 v_col;
+  varying float v_kind;
+  void main() {
+    float r2 = dot(v_local, v_local);
+    if (r2 > 1.0) discard;
+    float r = sqrt(r2);
+    vec3 col = vec3(0.0);
+
+    if (v_kind < 0.5) {
+      // Kind 0: Razor-Crisp Incandescent Pyrotechnic Star Bead
+      float hotCore = exp(-r2 * 52.0);
+      float body = exp(-r2 * 13.5);
+      float halo = exp(-r * 5.0) * 0.22;
+      // Delicate subtle lens glint only at center
+      float crossGlint = (exp(-abs(v_local.x) * 32.0) * exp(-abs(v_local.y) * 6.5)
+                        + exp(-abs(v_local.y) * 32.0) * exp(-abs(v_local.x) * 6.5)) * 0.11;
+      vec3 whiteHot = vec3(1.0, 0.98, 0.93);
+      col = v_col.rgb * (body * 1.35 + halo + crossGlint) + whiteHot * (hotCore * 0.92 + crossGlint * 0.28);
+      col *= v_col.a;
+    } else if (v_kind < 1.5) {
+      // Kind 1: Fine Charcoal Micro-Spark / Crackle Ember
+      float core = exp(-r2 * 24.0);
+      float halo = exp(-r2 * 6.0) * 0.30;
+      col = (v_col.rgb * (core * 1.15 + halo) + vec3(1.0, 0.94, 0.82) * core * 0.35) * v_col.a;
+    } else {
+      // Kind 2: Subtle Localized Detonation Air Glow
+      float soft = pow(max(0.0, 1.0 - r), 3.0) * 0.55;
+      float center = exp(-r2 * 14.0) * 0.45;
+      col = (v_col.rgb * soft + vec3(1.0, 0.95, 0.88) * center) * v_col.a;
+    }
+
+    gl_FragColor = vec4(col, 1.0);
+  }
+`;
+
+/* ---- Shader 3: Procedural Backlit Volumetric Smoke Clouds ---- */
+const SMOKE_VS = `
+  attribute vec2 a_pos;
+  attribute vec2 a_local;
+  attribute vec4 a_col;
+  attribute float a_seed;
+  uniform vec2 u_res;
+  varying vec2 v_local;
+  varying vec4 v_col;
+  varying float v_seed;
+  void main() {
+    vec2 clip = (a_pos / u_res) * 2.0 - 1.0;
+    clip.y = -clip.y;
+    gl_Position = vec4(clip, 0.0, 1.0);
+    v_local = a_local;
+    v_col = a_col;
+    v_seed = a_seed;
+  }
+`;
+const SMOKE_FS = `
+  precision highp float;
+  varying vec2 v_local;
+  varying vec4 v_col;
+  varying float v_seed;
+
+  float hash(vec2 p) {
+    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+  }
+  float noise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    float a = hash(i);
+    float b = hash(i + vec2(1.0, 0.0));
+    float c = hash(i + vec2(0.0, 1.0));
+    float d = hash(i + vec2(1.0, 1.0));
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+  }
+  float fbm(vec2 p) {
+    float v = 0.0;
+    float a = 0.52;
+    for (int i = 0; i < 4; i++) {
+      v += a * noise(p);
+      p = p * 2.04 + vec2(11.3, 7.1);
+      a *= 0.5;
+    }
+    return v;
+  }
+  void main() {
+    float r = length(v_local);
+    if (r > 1.0) discard;
+    float radial = smoothstep(1.0, 0.12, r);
+    float n = fbm(v_local * 2.2 + vec2(v_seed * 17.3, v_seed * 9.7));
+    float wisp = smoothstep(0.24, 0.88, n) * radial * radial;
+    float a = wisp * v_col.a;
+    if (a < 0.002) discard;
+    gl_FragColor = vec4(v_col.rgb * a, a);
+  }
+`;
+
+/* ---- Fullscreen Quad Vertex Shader ---- */
+const FS_QUAD_VS = `
+  attribute vec2 a_pos;
+  varying vec2 v_uv;
+  void main() {
+    v_uv = a_pos * 0.5 + 0.5;
+    gl_Position = vec4(a_pos, 0.0, 1.0);
+  }
+`;
+
+/* ---- Shader 4: 9-Tap Separable Gaussian Blur (for Dual-Octave Bloom) ---- */
+const BLUR_FS = `
+  precision highp float;
+  varying vec2 v_uv;
+  uniform sampler2D u_tex;
+  uniform vec2 u_dir; // (1/w, 0) or (0, 1/h)
+  void main() {
+    vec3 sum = texture2D(u_tex, v_uv).rgb * 0.227027;
+    sum += texture2D(u_tex, v_uv + u_dir * 1.384615).rgb * 0.316216;
+    sum += texture2D(u_tex, v_uv - u_dir * 1.384615).rgb * 0.316216;
+    sum += texture2D(u_tex, v_uv + u_dir * 3.230769).rgb * 0.070270;
+    sum += texture2D(u_tex, v_uv - u_dir * 3.230769).rgb * 0.070270;
+    gl_FragColor = vec4(sum, 1.0);
+  }
+`;
+
+/* ---- Shader 5: Sky + Illuminated Mt. Fuji + Shoreline + ACES HDR Composite ---- */
+const SCENE_FS = `
+  precision highp float;
+  varying vec2 v_uv;
+  uniform sampler2D u_fireTex;
+  uniform sampler2D u_bloomTight;
+  uniform sampler2D u_bloomWide;
+  uniform sampler2D u_smokeTex;
+  uniform vec2 u_res;
+  uniform float u_time;
+  uniform float u_horizon;
+  uniform float u_hdrMode;
+  uniform vec3 u_ambientFlash;
+
+  float hash12(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+  }
+
+  float noise1D(float x) {
+    float i = floor(x);
+    float f = fract(x);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(hash12(vec2(i, 1.7)), hash12(vec2(i + 1.0, 1.7)), f);
+  }
+
+  float noise2D(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    float a = hash12(i);
+    float b = hash12(i + vec2(1.0, 0.0));
+    float c = hash12(i + vec2(0.0, 1.0));
+    float d = hash12(i + vec2(1.0, 1.0));
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+  }
+
+  float fbm2(vec2 p) {
+    float v = 0.0;
+    float a = 0.5;
+    for (int i = 0; i < 3; i++) {
+      v += a * noise2D(p);
+      p = p * 2.1 + vec2(7.3, 13.7);
+      a *= 0.5;
+    }
+    return v;
+  }
+
+  // ACES Filmic Tone Mapping
+  vec3 acesToneMap(vec3 x) {
+    const float a = 2.51;
+    const float b = 0.03;
+    const float c = 2.43;
+    const float d = 0.59;
+    const float e = 0.14;
+    return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
+  }
+
+  // Authentic Mt. Fuji catenary volcanic silhouette + distant lakeside ridges
+  float getFujiHeight(float x) {
+    // Fuji centered around x = 0.44
+    float dx = abs(x - 0.44);
+    float plateau = 0.021;
+    float d = max(0.0, dx - plateau);
+    // Concave hyperbolic/exponential volcanic slope
+    float h = 0.185 * exp(-d * 8.6) * smoothstep(0.28, 0.01, d);
+    // Slight crater dip at summit
+    float dip = 0.0028 * (1.0 - smoothstep(0.0, 0.017, dx));
+    return max(0.0, h - dip);
+  }
+
+  float getRidgeHeight(float x) {
+    float r1 = 0.026 + 0.022 * sin(x * 7.2 + 0.6) + 0.012 * sin(x * 16.5 - 1.2) + 0.006 * noise1D(x * 48.0);
+    // Dip gently near Fuji base so Fuji stands majestically
+    float fujiClear = smoothstep(0.08, 0.30, abs(x - 0.44));
+    return max(0.008, r1 * (0.48 + 0.52 * fujiClear));
+  }
+
+  float getForestHeight(float x) {
+    // Dark lakeside cedar pine tree line along left & right edges
+    float sideWeight = smoothstep(0.32, 0.06, x) + smoothstep(0.68, 0.94, x);
+    float trees = (0.010 + 0.016 * noise1D(x * 160.0) + 0.008 * noise1D(x * 340.0)) * sideWeight;
+    return 0.005 + trees;
+  }
+
+  // Lakeside Torii gate silhouette on right promontory (x ~ 0.84)
+  float getToriiMask(vec2 uv, float base) {
+    float aspect = u_res.x / max(1.0, u_res.y);
+    vec2 p = vec2((uv.x - 0.835) * aspect, uv.y - base);
+    if (abs(p.x) > 0.055 || p.y < 0.0 || p.y > 0.068) return 0.0;
+    float m = 0.0;
+    // Two slightly inward-leaning pillars (Hashira)
+    float lean = p.y * 0.06;
+    if (abs(abs(p.x) - (0.019 - lean)) < 0.0024 && p.y < 0.050) m = 1.0;
+    // Upper lintel (Kasagi) with upturned ends
+    float curve = p.x * p.x * 7.5;
+    if (abs(p.x) < 0.032 && abs(p.y - (0.051 + curve)) < 0.0028) m = 1.0;
+    // Secondary tie beam (Nuki)
+    if (abs(p.x) < 0.025 && abs(p.y - 0.039) < 0.0019) m = 1.0;
+    // Center strut (Gakuzuka)
+    if (abs(p.x) < 0.0022 && p.y > 0.039 && p.y < 0.051) m = 1.0;
+    return m;
+  }
+
+  void main() {
+    float skyY = clamp((v_uv.y - u_horizon) / max(0.001, 1.0 - u_horizon), 0.0, 1.0);
+    float aspect = u_res.x / max(1.0, u_res.y);
+
+    // 1. Deep Velvety Summer Midnight Sky Gradient (High-Contrast Night Photography)
+    vec3 zenithCol  = vec3(0.003, 0.006, 0.018);
+    vec3 midSkyCol  = vec3(0.007, 0.015, 0.042);
+    vec3 horizCol   = vec3(0.018, 0.028, 0.064);
+    vec3 sky = mix(horizCol, midSkyCol, smoothstep(0.0, 0.42, skyY));
+    sky = mix(sky, zenithCol, smoothstep(0.32, 1.0, skyY));
+
+    // Subtle warm distant lakeside horizon haze
+    float cityGlow = exp(-skyY * 9.0) * (0.45 + 0.55 * smoothstep(0.25, 0.9, sin(v_uv.x * 4.5 + 0.5) * 0.5 + 0.5));
+    sky += vec3(0.018, 0.014, 0.026) * cityGlow;
+
+    // 2. Twinkling Starfield + Soft Organic 2D Milky Way Cloud (天の川)
+    vec2 aspectUV = vec2(v_uv.x * aspect, v_uv.y);
+    float mwCoord = (v_uv.x * 0.65 + v_uv.y * 0.76) - 0.92;
+    float mwBand = exp(-mwCoord * mwCoord * 16.0) * smoothstep(0.10, 0.68, skyY);
+    float mwCloud = smoothstep(0.25, 0.85, fbm2(aspectUV * 4.2 + vec2(1.4, 2.7)));
+    sky += vec3(0.009, 0.013, 0.024) * mwBand * mwCloud;
+
+    // Crisp multi-scale stars
+    vec2 starGrid = floor(aspectUV * 175.0);
+    vec2 starF = fract(aspectUV * 175.0) - 0.5;
+    float rnd = hash12(starGrid);
+    if (rnd > 0.985 && skyY > 0.05) {
+      vec2 jitter = (vec2(hash12(starGrid + 13.7), hash12(starGrid + 41.2)) - 0.5) * 0.68;
+      float d = length(starF - jitter);
+      float twinkle = 0.58 + 0.42 * sin(u_time * (1.8 + fract(rnd * 91.0) * 3.5) + rnd * 100.0);
+      float bright = smoothstep(0.16, 0.01, d) * twinkle * smoothstep(0.05, 0.35, skyY);
+      vec3 starTint = mix(vec3(0.80, 0.88, 1.0), vec3(1.0, 0.90, 0.76), fract(rnd * 37.0));
+      sky += starTint * bright * 0.55;
+    }
+
+    // 3. Localized Atmospheric Sky Illumination from Fireworks (keeps night sky deep black-blue!)
+    vec3 wideBloom = texture2D(u_bloomWide, v_uv).rgb;
+    vec3 tightBloom = texture2D(u_bloomTight, v_uv).rgb;
+    vec3 fireRaw = texture2D(u_fireTex, v_uv).rgb;
+    vec4 smoke = texture2D(u_smokeTex, v_uv);
+
+    sky += u_ambientFlash * (0.20 + 0.80 * exp(-skyY * 2.8));
+    sky += wideBloom * 0.16;
+
+    // 4. Composite Backlit Pyrotechnic Smoke (subtle wispy haze, never solid grey!)
+    vec3 col = sky * (1.0 - smoke.a * 0.38) + smoke.rgb * 0.72;
+
+    // 5. Mountain & Mt. Fuji Silhouettes (with subtle atmospheric backlight rim!)
+    float fujiH = getFujiHeight(v_uv.x);
+    float ridgeH = getRidgeHeight(v_uv.x);
+    float forestH = getForestHeight(v_uv.x);
+    float foreTop = u_horizon + forestH;
+
+    float pxH = 1.5 / max(1.0, u_res.y);
+    float isFuji = smoothstep(u_horizon + fujiH + pxH, u_horizon + fujiH - pxH, v_uv.y);
+    float isRidge = smoothstep(u_horizon + ridgeH + pxH, u_horizon + ridgeH - pxH, v_uv.y);
+    float isFore = smoothstep(foreTop + pxH, foreTop - pxH, v_uv.y);
+    float isTorii = getToriiMask(v_uv, u_horizon + 0.004);
+
+    if (isFuji > 0.01) {
+      float relY = clamp((v_uv.y - u_horizon) / max(0.001, fujiH), 0.0, 1.0);
+      float snowHint = smoothstep(0.70, 0.95, relY) * (0.45 + 0.55 * noise1D(v_uv.x * 110.0));
+      vec3 fujiCol = vec3(0.004, 0.007, 0.016)
+                   + (u_ambientFlash * 0.28 + wideBloom * 0.14) * (0.20 + 0.80 * relY)
+                   + vec3(0.025, 0.032, 0.048) * snowHint * (0.35 + length(u_ambientFlash) * 4.5);
+      col = mix(col, fujiCol, isFuji);
+    }
+    if (isRidge > 0.01) {
+      vec3 ridgeCol = vec3(0.003, 0.005, 0.012) + u_ambientFlash * 0.10 + wideBloom * 0.05;
+      col = mix(col, ridgeCol, isRidge);
+    }
+    if (isFore > 0.01 || isTorii > 0.5) {
+      vec3 foreCol = vec3(0.002, 0.003, 0.008) + u_ambientFlash * 0.04;
+      col = mix(col, foreCol, max(isFore, isTorii));
+    }
+
+    // Crisp pinpoint distant lakeside town & lantern lights
+    if (v_uv.y > u_horizon - 0.001 && v_uv.y < u_horizon + 0.011) {
+      float cellW = 140.0 * aspect;
+      float tx = floor(v_uv.x * cellW);
+      float lr = hash12(vec2(tx, 9.1));
+      if (lr > 0.78) {
+        float lx = (tx + 0.25 + fract(lr * 23.0) * 0.5) / cellW;
+        float ly = u_horizon + 0.0018 + fract(lr * 17.0) * 0.0045;
+        vec2 dp = vec2((v_uv.x - lx) * aspect, v_uv.y - ly);
+        float ld = length(dp);
+        float flicker = 0.86 + 0.14 * sin(u_time * 2.8 + tx * 1.7);
+        vec3 lampCol = mix(vec3(1.0, 0.72, 0.34), vec3(1.0, 0.42, 0.20), step(0.93, lr));
+        col += lampCol * exp(-ld * 950.0) * 0.58 * flicker;
+      }
+    }
+
+    // 6. Add Foreground Fireworks + Calibrated Dual-Octave Optical Bloom
+    float bloomBoost = u_hdrMode > 0.5 ? 0.92 : 1.05;
+    col += fireRaw * 1.05;
+    col += tightBloom * (0.42 * bloomBoost);
+    col += wideBloom * (0.20 * bloomBoost);
+
+    // 7. ACES Filmic Tone Mapping + Rich Photographic Gamma
+    col = acesToneMap(col * 1.06);
+    col = pow(col, vec3(1.0 / 2.08));
+
+    gl_FragColor = vec4(col, 1.0);
+  }
+`;
+
+/* ---- Shader 6: Final Output with Real-Time Animated Lake Water Reflection ---- */
+const FINAL_FS = `
+  precision highp float;
+  varying vec2 v_uv;
+  uniform sampler2D u_sceneTex;
+  uniform vec2 u_res;
+  uniform float u_time;
+  uniform float u_horizon;
+  uniform float u_waterOn;
+  uniform vec2 u_shake;
+  uniform vec3 u_ambientFlash;
+
+  float hash12(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+  }
+
+  // Traditional viewing boat (屋形船) silhouette with warm lantern windows
+  vec4 drawBoat(vec2 uv, float bx, float by, float scale, float phase) {
+    float bob = sin(u_time * 1.4 + phase) * 0.0014;
+    float aspect = u_res.x / max(1.0, u_res.y);
+    vec2 p = vec2((uv.x - bx) * aspect, uv.y - (by + bob)) / scale;
+    if (abs(p.x) > 0.09 || abs(p.y) > 0.04) return vec4(0.0);
+
+    // Boat hull
+    float hull = step(-0.006, p.y) * step(p.y, 0.005) * step(abs(p.x), 0.056 - max(0.0, -p.y) * 2.2);
+    // Cabin roof
+    float cabin = step(0.004, p.y) * step(p.y, 0.017) * step(abs(p.x), 0.036);
+    float roof = step(0.016, p.y) * step(p.y, 0.020) * step(abs(p.x), 0.042);
+    float mask = clamp(hull + cabin + roof, 0.0, 1.0);
+    if (mask < 0.5) return vec4(0.0);
+
+    vec3 col = vec3(0.012, 0.016, 0.028);
+    // Warm paper lantern glow along cabin eaves
+    if (p.y > 0.008 && p.y < 0.015 && abs(p.x) < 0.032) {
+      float win = sin(p.x * 380.0);
+      if (win > 0.1) col = vec3(0.95, 0.62, 0.26) * 0.85;
+    }
+    return vec4(col, 1.0);
+  }
+
+  void main() {
+    vec2 uv = v_uv + u_shake;
+    vec3 finalCol;
+
+    if (uv.y >= u_horizon) {
+      finalCol = texture2D(u_sceneTex, clamp(uv, 0.001, 0.999)).rgb;
+    } else {
+      // Lake Water Surface
+      float d = clamp((u_horizon - uv.y) / max(0.001, u_horizon), 0.0, 1.0);
+      vec3 waterBase = mix(vec3(0.018, 0.028, 0.062), vec3(0.005, 0.009, 0.022), pow(d, 0.65));
+
+      if (u_waterOn > 0.5) {
+        // Perspective-correct ripple frequencies (tighter near horizon, broader near camera)
+        float invD = 1.0 / (d + 0.085);
+        float w1 = sin(invD * 6.5 - u_time * 2.1 + uv.x * 16.0);
+        float w2 = sin(invD * 13.0 - u_time * 3.1 - uv.x * 29.0);
+        float w3 = sin(invD * 24.0 + u_time * 1.7 + uv.x * 52.0);
+        float w4 = sin(uv.y * 240.0 + u_time * 2.8 + sin(uv.x * 45.0) * 2.0);
+        float wave = w1 * 0.42 + w2 * 0.30 + w3 * 0.18 + w4 * 0.10;
+
+        float ampX = (0.0014 + 0.0110 * pow(d, 0.72));
+        float ampY = (0.0035 + 0.0300 * pow(d, 0.80));
+
+        // Wide perspective reflection span so high-altitude fireworks shimmer vividly across the lake!
+        float refBaseY = u_horizon + pow(d, 1.12) * (1.0 - u_horizon) * 0.92;
+
+        // 3-tap shimmering vertical pillar reflection
+        vec2 rUV1 = vec2(clamp(uv.x + wave * ampX, 0.002, 0.998), clamp(refBaseY + wave * ampY, u_horizon + 0.002, 0.996));
+        vec2 rUV2 = vec2(clamp(uv.x - w2 * ampX * 0.65, 0.002, 0.998), clamp(refBaseY + (wave + 0.50) * ampY * 1.40, u_horizon + 0.002, 0.996));
+        vec2 rUV3 = vec2(clamp(uv.x + w3 * ampX * 0.50, 0.002, 0.998), clamp(refBaseY + (wave - 0.45) * ampY * 0.80, u_horizon + 0.002, 0.996));
+
+        vec3 refl = texture2D(u_sceneTex, rUV1).rgb * 0.48
+                  + texture2D(u_sceneTex, rUV2).rgb * 0.28
+                  + texture2D(u_sceneTex, rUV3).rgb * 0.24;
+
+        // Specular glint modulation along ripple crests
+        float crest = 0.78 + 0.42 * max(0.0, wave);
+        // Fresnel attenuation
+        float fresnel = mix(0.86, 0.48, pow(d, 0.72));
+        // Water deep-indigo absorption
+        vec3 waterTint = vec3(0.84, 0.90, 1.05);
+
+        finalCol = mix(waterBase, refl * waterTint * crest, fresnel);
+
+        // Soft warm water reflection streaks directly underneath the 3 yakatabune boats
+        float bGlint = 0.0;
+        float aspect = u_res.x / max(1.0, u_res.y);
+        vec3 boats[3];
+        boats[0] = vec3(0.24, u_horizon - 0.055, 0.022);
+        boats[1] = vec3(0.68, u_horizon - 0.085, 0.028);
+        boats[2] = vec3(0.49, u_horizon - 0.032, 0.014);
+        for (int bi = 0; bi < 3; bi++) {
+          float bdy = boats[bi].y - uv.y;
+          if (bdy > 0.0 && bdy < 0.065) {
+            float bdx = abs((uv.x - boats[bi].x) * aspect + wave * 0.004);
+            bGlint += exp(-bdx / boats[bi].z) * exp(-bdy * 42.0) * (0.55 + 0.45 * max(0.0, w4));
+          }
+        }
+        finalCol += vec3(0.88, 0.54, 0.22) * bGlint * 0.32;
+
+        // Subtle shoreline seam
+        float shoreLine = exp(-d * 56.0);
+        finalCol += (vec3(0.03, 0.045, 0.08) + u_ambientFlash * 0.45) * shoreLine * 0.45;
+      } else {
+        finalCol = waterBase + u_ambientFlash * 0.08 * (1.0 - d);
+      }
+
+      // Viewing boats gently floating on the lake
+      vec4 b1 = drawBoat(uv, 0.24, u_horizon - 0.055, 0.72, 0.4);
+      vec4 b2 = drawBoat(uv, 0.68, u_horizon - 0.085, 0.92, 2.1);
+      vec4 b3 = drawBoat(uv, 0.49, u_horizon - 0.032, 0.48, 4.3);
+      if (b1.a > 0.5) finalCol = b1.rgb;
+      if (b2.a > 0.5) finalCol = b2.rgb;
+      if (b3.a > 0.5) finalCol = b3.rgb;
+    }
+
+    // Subtle photographic vignette + anti-banding micro film grain
+    vec2 vig = v_uv * 2.0 - 1.0;
+    float vigFactor = 1.0 - dot(vig, vig) * 0.14;
+    finalCol *= vigFactor;
+    float grain = (hash12(gl_FragCoord.xy + fract(u_time) * 100.0) - 0.5) * 0.011;
+    finalCol = clamp(finalCol + grain, 0.0, 1.0);
+
+    gl_FragColor = vec4(finalCol, 1.0);
+  }
+`;
+
+// Compile all programs
+const progRibbon = createProgram(RIBBON_VS, RIBBON_FS);
+const progQuad   = createProgram(QUAD_VS, QUAD_FS);
+const progSmoke  = createProgram(SMOKE_VS, SMOKE_FS);
+const progBlur   = createProgram(FS_QUAD_VS, BLUR_FS);
+const progScene  = createProgram(FS_QUAD_VS, SCENE_FS);
+const progFinal  = createProgram(FS_QUAD_VS, FINAL_FS);
+
+// Cache attribute/uniform locations
+const locRibbon = {
+  pos: gl.getAttribLocation(progRibbon, 'a_pos'),
+  uv:  gl.getAttribLocation(progRibbon, 'a_uv'),
+  col: gl.getAttribLocation(progRibbon, 'a_col'),
+  res: gl.getUniformLocation(progRibbon, 'u_res')
+};
+const locQuad = {
+  pos:   gl.getAttribLocation(progQuad, 'a_pos'),
+  local: gl.getAttribLocation(progQuad, 'a_local'),
+  col:   gl.getAttribLocation(progQuad, 'a_col'),
+  kind:  gl.getAttribLocation(progQuad, 'a_kind'),
+  res:   gl.getUniformLocation(progQuad, 'u_res')
+};
+const locSmoke = {
+  pos:   gl.getAttribLocation(progSmoke, 'a_pos'),
+  local: gl.getAttribLocation(progSmoke, 'a_local'),
+  col:   gl.getAttribLocation(progSmoke, 'a_col'),
+  seed:  gl.getAttribLocation(progSmoke, 'a_seed'),
+  res:   gl.getUniformLocation(progSmoke, 'u_res')
+};
+const locBlur = {
+  pos: gl.getAttribLocation(progBlur, 'a_pos'),
+  tex: gl.getUniformLocation(progBlur, 'u_tex'),
+  dir: gl.getUniformLocation(progBlur, 'u_dir')
+};
+const locScene = {
+  pos:        gl.getAttribLocation(progScene, 'a_pos'),
+  fireTex:    gl.getUniformLocation(progScene, 'u_fireTex'),
+  bloomTight: gl.getUniformLocation(progScene, 'u_bloomTight'),
+  bloomWide:  gl.getUniformLocation(progScene, 'u_bloomWide'),
+  smokeTex:   gl.getUniformLocation(progScene, 'u_smokeTex'),
+  res:        gl.getUniformLocation(progScene, 'u_res'),
+  time:       gl.getUniformLocation(progScene, 'u_time'),
+  horizon:    gl.getUniformLocation(progScene, 'u_horizon'),
+  hdrMode:    gl.getUniformLocation(progScene, 'u_hdrMode'),
+  ambFlash:   gl.getUniformLocation(progScene, 'u_ambientFlash')
+};
+const locFinal = {
+  pos:      gl.getAttribLocation(progFinal, 'a_pos'),
+  sceneTex: gl.getUniformLocation(progFinal, 'u_sceneTex'),
+  res:      gl.getUniformLocation(progFinal, 'u_res'),
+  time:     gl.getUniformLocation(progFinal, 'u_time'),
+  horizon:  gl.getUniformLocation(progFinal, 'u_horizon'),
+  waterOn:  gl.getUniformLocation(progFinal, 'u_waterOn'),
+  shake:    gl.getUniformLocation(progFinal, 'u_shake'),
+  ambFlash: gl.getUniformLocation(progFinal, 'u_ambientFlash')
+};
+
+// Fullscreen triangle-strip buffer
+const fsQuadBuf = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, fsQuadBuf);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+
+// Dynamic Geometry Buffers
+const RIBBON_STRIDE = 8; // x, y, u, v, r, g, b, a
+const QUAD_STRIDE   = 9; // x, y, lx, ly, r, g, b, a, kind
+const SMOKE_STRIDE  = 9; // x, y, lx, ly, r, g, b, a, seed
+
+let maxRibbonSegs = 40000;
+let maxQuadCount  = 28000;
+const MAX_SMOKE   = 260;
+
+let ribbonData = new Float32Array(maxRibbonSegs * 6 * RIBBON_STRIDE);
+let quadData   = new Float32Array(maxQuadCount * 6 * QUAD_STRIDE);
+let smokeData  = new Float32Array(MAX_SMOKE * 6 * SMOKE_STRIDE);
+
+const ribbonBuf = gl.createBuffer();
+const quadBuf   = gl.createBuffer();
+const smokeBuf  = gl.createBuffer();
+
+function allocateGeometryBuffers() {
+  const prof = getProfile();
+  maxRibbonSegs = prof.maxRibbons;
+  maxQuadCount = prof.maxQuads;
+  ribbonData = new Float32Array(maxRibbonSegs * 6 * RIBBON_STRIDE);
+  quadData   = new Float32Array(maxQuadCount * 6 * QUAD_STRIDE);
+  gl.bindBuffer(gl.ARRAY_BUFFER, ribbonBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, ribbonData.byteLength, gl.DYNAMIC_DRAW);
+  gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, quadData.byteLength, gl.DYNAMIC_DRAW);
+  gl.bindBuffer(gl.ARRAY_BUFFER, smokeBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, smokeData.byteLength, gl.DYNAMIC_DRAW);
+}
+
+// Framebuffer Manager
+let fbos = {};
+let viewW = 1280, viewH = 720, renderW = 1280, renderH = 720, currentDPR = 1;
+const HORIZON_FRAC = 0.24; // Bottom 24% is the lake
+
+function createFBO(w, h, hdr) {
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+  const intFmt = hdr ? fboInternalFormat : gl.RGBA;
+  const typ = hdr ? fboType : gl.UNSIGNED_BYTE;
+  gl.texImage2D(gl.TEXTURE_2D, 0, intFmt, w, h, 0, gl.RGBA, typ, null);
+
+  const fbo = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+
+  if (hdr && gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+    // Graceful fallback to RGBA8
+    useHDRFBO = false;
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  return { fbo, tex, w, h };
+}
+
+function disposeFBO(o) {
+  if (!o) return;
+  gl.deleteTexture(o.tex);
+  gl.deleteFramebuffer(o.fbo);
+}
+
+function rebuildFBOs() {
+  Object.values(fbos).forEach(disposeFBO);
+  const w = renderW, h = renderH;
+  const bw1 = Math.max(64, Math.floor(w / 4));
+  const bh1 = Math.max(64, Math.floor(h / 4));
+  const bw2 = Math.max(32, Math.floor(w / 12));
+  const bh2 = Math.max(32, Math.floor(h / 12));
+  const sw  = Math.max(128, Math.floor(w / 2));
+  const sh  = Math.max(128, Math.floor(h / 2));
+
+  fbos = {
+    fire:    createFBO(w, h, useHDRFBO),
+    smoke:   createFBO(sw, sh, false),
+    bloomA1: createFBO(bw1, bh1, useHDRFBO),
+    bloomA2: createFBO(bw1, bh1, useHDRFBO),
+    bloomB1: createFBO(bw2, bh2, useHDRFBO),
+    bloomB2: createFBO(bw2, bh2, useHDRFBO),
+    scene:   createFBO(w, h, false)
+  };
+}
+
+function handleResize() {
+  viewW = window.innerWidth;
+  viewH = window.innerHeight;
+  currentDPR = Math.min(window.devicePixelRatio || 1, getProfile().dprCap);
+  renderW = Math.max(320, Math.floor(viewW * currentDPR));
+  renderH = Math.max(240, Math.floor(viewH * currentDPR));
+  canvas.width = renderW;
+  canvas.height = renderH;
+  rebuildFBOs();
+}
+
+/* ============================================================================
+   4. REALISTIC SPATIAL WEB AUDIO ENGINE (WITH MOUNTAIN REVERB & CRACKLE)
+   ============================================================================ */
+let audioCtx = null;
+let masterGain = null;
+let reverbNode = null;
+let noiseBuf = null;
+let ambienceNodes = null;
+let soundEnabled = true;
+
+function initAudio() {
+  if (!audioCtx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    audioCtx = new AC();
+    masterGain = audioCtx.createGain();
+    masterGain.gain.value = soundEnabled ? 0.85 : 0.0;
+    masterGain.connect(audioCtx.destination);
+
+    // Pre-generate 3-second stereo noise buffer
+    const sr = audioCtx.sampleRate;
+    noiseBuf = audioCtx.createBuffer(2, sr * 3, sr);
+    for (let ch = 0; ch < 2; ch++) {
+      const data = noiseBuf.getChannelData(ch);
+      let b0 = 0, b1 = 0, b2 = 0;
+      for (let i = 0; i < data.length; i++) {
+        const w = Math.random() * 2 - 1;
+        b0 = 0.997 * b0 + w * 0.029;
+        b1 = 0.985 * b1 + w * 0.032;
+        b2 = 0.950 * b2 + w * 0.048;
+        data[i] = (b0 + b1 + b2 + w * 0.28) * 1.1;
+      }
+    }
+
+    // Build custom Lakeside Mountain Echo Convolution Reverb IR
+    const irLen = Math.floor(sr * 2.6);
+    const irBuf = audioCtx.createBuffer(2, irLen, sr);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = irBuf.getChannelData(ch);
+      let lp = 0;
+      for (let i = 0; i < irLen; i++) {
+        const t = i / sr;
+        // Exponential tail + distant mountain ridge reflections
+        let env = Math.exp(-t * 1.95) * 0.48;
+        env += Math.exp(-Math.pow((t - 0.32 - ch * 0.04) / 0.09, 2)) * 0.28;
+        env += Math.exp(-Math.pow((t - 0.68 + ch * 0.05) / 0.14, 2)) * 0.18;
+        env += Math.exp(-Math.pow((t - 1.15 - ch * 0.06) / 0.22, 2)) * 0.10;
+        const white = (Math.random() * 2 - 1) * env;
+        // Progressive low-pass damping of distant echo
+        const damp = Math.max(0.06, 0.35 - t * 0.11);
+        lp += (white - lp) * damp;
+        d[i] = lp;
+      }
+    }
+    reverbNode = audioCtx.createConvolver();
+    reverbNode.buffer = irBuf;
+    const revGain = audioCtx.createGain();
+    revGain.gain.value = 0.58;
+    reverbNode.connect(revGain);
+    revGain.connect(masterGain);
+
+    setupAmbience();
+  }
+  if (audioCtx && audioCtx.state === 'suspended') {
+    audioCtx.resume();
+  }
+}
+
+function setupAmbience() {
+  if (!audioCtx || ambienceNodes) return;
+  const src = audioCtx.createBufferSource();
+  src.buffer = noiseBuf;
+  src.loop = true;
+
+  const bp = audioCtx.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.value = 260;
+  bp.Q.value = 0.7;
+
+  const gain = audioCtx.createGain();
+  gain.gain.value = (SETTINGS.ambience && soundEnabled) ? 0.032 : 0.0;
+
+  src.connect(bp);
+  bp.connect(gain);
+  gain.connect(masterGain);
+  src.start();
+  ambienceNodes = { src, gain };
+}
+
+function updateAudioSettings() {
+  if (!audioCtx) return;
+  const now = audioCtx.currentTime;
+  if (masterGain) masterGain.gain.setTargetAtTime(soundEnabled ? 0.85 : 0.0, now, 0.05);
+  if (ambienceNodes) ambienceNodes.gain.setTargetAtTime((SETTINGS.ambience && soundEnabled) ? 0.032 : 0.0, now, 0.2);
+}
+
+function createPanner(xPct) {
+  const panVal = Math.max(-0.85, Math.min(0.85, (xPct / 50) - 1));
+  if (audioCtx.createStereoPanner) {
+    const p = audioCtx.createStereoPanner();
+    p.pan.value = panVal;
+    return p;
+  }
+  return masterGain;
+}
+
+function playLaunchAudio(xPct, sizeScale, withWhistle = false) {
+  if (!soundEnabled || !audioCtx) return;
+  const now = audioCtx.currentTime;
+  const pan = createPanner(xPct);
+  if (pan !== masterGain) pan.connect(masterGain);
+
+  // 1. Deep mortar cannon thump (ドンッ)
+  const osc = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(105, now);
+  osc.frequency.exponentialRampToValueAtTime(36, now + 0.16);
+  g.gain.setValueAtTime(0.001, now);
+  g.gain.linearRampToValueAtTime(0.24 * Math.min(1.3, sizeScale), now + 0.008);
+  g.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+  osc.connect(g); g.connect(pan);
+  osc.start(now); osc.stop(now + 0.24);
+
+  // 2. Rising charcoal air hiss
+  const src = audioCtx.createBufferSource();
+  src.buffer = noiseBuf;
+  const f = audioCtx.createBiquadFilter();
+  f.type = 'bandpass';
+  f.frequency.setValueAtTime(750, now);
+  f.frequency.exponentialRampToValueAtTime(1900, now + 0.75);
+  f.Q.value = 1.6;
+  const ng = audioCtx.createGain();
+  ng.gain.setValueAtTime(0.001, now);
+  ng.gain.linearRampToValueAtTime(0.055, now + 0.08);
+  ng.gain.exponentialRampToValueAtTime(0.001, now + 0.85);
+  src.connect(f); f.connect(ng); ng.connect(pan);
+  src.start(now, Math.random() * 1.5, 0.9);
+
+  // Optional rising flute whistle (昇り笛)
+  if (withWhistle) {
+    const w = audioCtx.createOscillator();
+    const wg = audioCtx.createGain();
+    w.type = 'sine';
+    w.frequency.setValueAtTime(1450, now + 0.05);
+    w.frequency.exponentialRampToValueAtTime(2600, now + 0.55);
+    w.frequency.exponentialRampToValueAtTime(1750, now + 0.95);
+    wg.gain.setValueAtTime(0.001, now + 0.05);
+    wg.gain.linearRampToValueAtTime(0.035, now + 0.15);
+    wg.gain.exponentialRampToValueAtTime(0.001, now + 0.95);
+    w.connect(wg); wg.connect(pan);
+    w.start(now + 0.05); w.stop(now + 0.98);
+  }
+}
+
+function playBurstAudio(xPct, yFrac, sizeScale, crackle = false, bee = false) {
+  if (!soundEnabled || !audioCtx) return;
+
+  // Authentic speed of sound delay (~0.25s - 0.85s depending on distance/altitude)
+  const distNorm = Math.hypot((xPct - 50) / 100, (1.0 - yFrac) * 0.85);
+  const delaySec = SETTINGS.audioDelay ? (0.22 + distNorm * 0.52) : 0.01;
+  const t0 = audioCtx.currentTime + delaySec;
+
+  const pan = createPanner(xPct);
+  if (pan !== masterGain) {
+    pan.connect(masterGain);
+    if (reverbNode) pan.connect(reverbNode);
+  }
+
+  const vol = Math.min(1.0, 0.34 * Math.pow(sizeScale, 0.95));
+
+  // 1. Sharp Initial Break Charge Snap
+  const snapSrc = audioCtx.createBufferSource();
+  snapSrc.buffer = noiseBuf;
+  const snapF = audioCtx.createBiquadFilter();
+  snapF.type = 'bandpass';
+  snapF.frequency.value = 1100;
+  snapF.Q.value = 0.8;
+  const snapG = audioCtx.createGain();
+  snapG.gain.setValueAtTime(vol * 0.95, t0);
+  snapG.gain.exponentialRampToValueAtTime(0.001, t0 + 0.055);
+  snapSrc.connect(snapF); snapF.connect(snapG); snapG.connect(pan);
+  snapSrc.start(t0, Math.random() * 1.5, 0.07);
+
+  // 2. Deep Chest-Thumping Sub-Bass Boom (ドォォン!)
+  const sub = audioCtx.createOscillator();
+  const subG = audioCtx.createGain();
+  sub.type = 'sine';
+  sub.frequency.setValueAtTime(76 / Math.pow(sizeScale, 0.25), t0);
+  sub.frequency.exponentialRampToValueAtTime(24, t0 + 0.42 * sizeScale);
+  subG.gain.setValueAtTime(0.001, t0);
+  subG.gain.linearRampToValueAtTime(vol * 1.15, t0 + 0.012);
+  subG.gain.exponentialRampToValueAtTime(0.001, t0 + 0.58 * sizeScale);
+  sub.connect(subG); subG.connect(pan);
+  sub.start(t0); sub.stop(t0 + 0.65 * sizeScale);
+
+  // 3. Atmospheric Low-Passed Rolling Blast Body
+  const boomSrc = audioCtx.createBufferSource();
+  boomSrc.buffer = noiseBuf;
+  const boomF = audioCtx.createBiquadFilter();
+  boomF.type = 'lowpass';
+  boomF.frequency.setValueAtTime(980, t0);
+  boomF.frequency.exponentialRampToValueAtTime(115, t0 + 0.95 * sizeScale);
+  const boomG = audioCtx.createGain();
+  boomG.gain.setValueAtTime(0.001, t0);
+  boomG.gain.linearRampToValueAtTime(vol * 0.85, t0 + 0.018);
+  boomG.gain.exponentialRampToValueAtTime(0.001, t0 + 1.15 * sizeScale);
+  boomSrc.connect(boomF); boomF.connect(boomG); boomG.connect(pan);
+  boomSrc.start(t0, Math.random() * 1.2, 1.25 * sizeScale);
+
+  // 4. Optional Delayed Crackle Tips (パチパチ・バリバリ)
+  if (crackle) {
+    const crackleCount = Math.floor(14 + 14 * sizeScale);
+    const startOff = 0.72 + Math.random() * 0.25;
+    for (let i = 0; i < crackleCount; i++) {
+      const ct = t0 + startOff + Math.random() * 0.75;
+      const cSrc = audioCtx.createBufferSource();
+      cSrc.buffer = noiseBuf;
+      const cf = audioCtx.createBiquadFilter();
+      cf.type = 'highpass';
+      cf.frequency.value = 2600 + Math.random() * 2400;
+      const cg = audioCtx.createGain();
+      cg.gain.setValueAtTime(0.075 * (0.5 + Math.random() * 0.6), ct);
+      cg.gain.exponentialRampToValueAtTime(0.0008, ct + 0.022);
+      cSrc.connect(cf); cf.connect(cg); cg.connect(pan);
+      cSrc.start(ct, Math.random() * 2.0, 0.028);
+    }
+  }
+
+  // 5. Optional Bee Buzzing Whistles
+  if (bee) {
+    for (let i = 0; i < 6; i++) {
+      const bt = t0 + 0.05 + Math.random() * 0.3;
+      const osc = audioCtx.createOscillator();
+      const bg = audioCtx.createGain();
+      osc.type = 'triangle';
+      const baseF = 1100 + Math.random() * 750;
+      osc.frequency.setValueAtTime(baseF, bt);
+      osc.frequency.exponentialRampToValueAtTime(baseF * 0.45, bt + 0.55);
+      bg.gain.setValueAtTime(0.001, bt);
+      bg.gain.linearRampToValueAtTime(0.024, bt + 0.06);
+      bg.gain.exponentialRampToValueAtTime(0.0008, bt + 0.6);
+      osc.connect(bg); bg.connect(pan);
+      osc.start(bt); osc.stop(bt + 0.62);
+    }
+  }
+}
+
+function playNiagaraAudio() {
+  if (!soundEnabled || !audioCtx) return;
+  const now = audioCtx.currentTime;
+  const src = audioCtx.createBufferSource();
+  src.buffer = noiseBuf;
+  src.loop = true;
+  const bp = audioCtx.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.value = 1850;
+  bp.Q.value = 0.65;
+  const g = audioCtx.createGain();
+  g.gain.setValueAtTime(0.001, now);
+  g.gain.linearRampToValueAtTime(0.11, now + 0.8);
+  g.gain.setValueAtTime(0.11, now + 4.2);
+  g.gain.exponentialRampToValueAtTime(0.001, now + 6.4);
+  src.connect(bp); bp.connect(g); g.connect(masterGain);
+  if (reverbNode) g.connect(reverbNode);
+  src.start(now); src.stop(now + 6.5);
+}
+
+/* ============================================================================
+   5. 3D PYROTECHNIC PHYSICS ENGINE (SHELLS, STARS, TRAILS, SPARKS, SMOKE)
+   ============================================================================ */
+const FOCAL_LEN = 920;
+let windX = 12;
+let shakeMag = 0;
+let shakeX = 0, shakeY = 0;
+
+// Dynamic entities
+const activeShells  = [];
+const stars         = [];
+const sparks        = [];
+const flashes       = [];
+const smokes        = [];
+const delayedTasks  = []; // Frame-synced timers (pauses cleanly with tab, no drifting setTimeout)
+let simTime = 0;
+
+function scheduleTask(delaySec, fn) {
+  delayedTasks.push({ t: simTime + delaySec, fn });
+}
+
+function project3D(x, y, z) {
+  const cx = viewW * 0.5;
+  const cy = viewH * 0.42;
+  const s = FOCAL_LEN / Math.max(220, FOCAL_LEN + z);
+  return { sx: cx + (x - cx) * s, sy: cy + (y - cy) * s, scale: s };
+}
+
+function randRange(a, b) { return a + Math.random() * (b - a); }
+function pickColor(id) { return COLORS[id] || COLORS.kogane; }
+function getContrastColorId(id) {
+  const pairs = {
+    kogane: 'ao', aka: 'asagi', ao: 'kogane', midori: 'sakura',
+    murasaki: 'yamabuki', sakura: 'asagi', shiro: 'aka',
+    daidai: 'ao', asagi: 'aka', yamabuki: 'murasaki', rainbow: 'shiro'
+  };
+  return pairs[id] || 'kogane';
+}
+
+/* ---- Spawn Helpers ---- */
+function addFlash(x, y, z, rgb, radius, life, intensity = 1.0) {
+  flashes.push({ x, y, z, r: rgb[0], g: rgb[1], b: rgb[2], radius, age: 0, life, intensity });
+}
+
+function addSmokeCluster(x, y, z, count, spread, sizeBase) {
+  if (!SETTINGS.smokeEnabled) return;
+  for (let i = 0; i < count; i++) {
+    if (smokes.length >= MAX_SMOKE) smokes.shift();
+    const ang = Math.random() * Math.PI * 2;
+    const rad = Math.random() * spread;
+    smokes.push({
+      x: x + Math.cos(ang) * rad,
+      y: y + Math.sin(ang) * rad * 0.75,
+      z: z + randRange(-40, 40),
+      vx: Math.cos(ang) * randRange(6, 22),
+      vy: Math.sin(ang) * randRange(4, 16) - randRange(4, 12),
+      radius: sizeBase * randRange(0.7, 1.35),
+      growRate: randRange(12, 26),
+      age: 0,
+      life: randRange(7.5, 13.5),
+      seed: Math.random() * 100,
+      lr: 0.03, lg: 0.04, lb: 0.08 // illuminated color accumulator
+    });
+  }
+}
+
+function addSpark(x, y, z, vx, vy, vz, rgb, size, life, drag = 2.6, grav = 68, twinkle = false) {
+  if (sparks.length >= 16000) return;
+  sparks.push({
+    x, y, z, vx, vy, vz,
+    r: rgb[0], g: rgb[1], b: rgb[2],
+    size, age: 0, life, drag, grav,
+    twinkle, phase: Math.random() * 40
+  });
+}
+
+function addStar(opt) {
+  const trailMax = opt.trailMax !== undefined ? opt.trailMax : 14;
+  const p0 = project3D(opt.x, opt.y, opt.z);
+  const hx = new Float32Array(trailMax);
+  const hy = new Float32Array(trailMax);
+  for (let i = 0; i < trailMax; i++) { hx[i] = p0.sx; hy[i] = p0.sy; }
+
+  stars.push({
+    x: opt.x, y: opt.y, z: opt.z,
+    vx: opt.vx, vy: opt.vy, vz: opt.vz,
+    age: 0,
+    life: opt.life || 2.2,
+    quadDrag: opt.quadDrag !== undefined ? opt.quadDrag : 0.0044,
+    linDrag:  opt.linDrag  !== undefined ? opt.linDrag  : 0.35,
+    gravity:  opt.gravity  !== undefined ? opt.gravity  : 68,
+    size:     opt.size     || 4.2,
+    trailWidth: opt.trailWidth || 2.6,
+    trailMax,
+    hx, hy,
+    hCount: 1,
+    hSampleAcc: 0,
+    hInterval: opt.hInterval || 0.018,
+
+    // Color & multi-stage shift
+    coreRGB:  opt.coreRGB  || [1, 0.9, 0.56],
+    trailRGB: opt.trailRGB || [1, 0.62, 0.22],
+    emberRGB: opt.emberRGB || [0.82, 0.28, 0.06],
+    shift1At: opt.shift1At || 0,
+    shift1RGB: opt.shift1RGB || null,
+    shift2At: opt.shift2At || 0,
+    shift2RGB: opt.shift2RGB || null,
+
+    // Special pyrotechnic behaviors
+    shedRate:   opt.shedRate || 0,      // micro-sparks per second
+    shedAcc:    0,
+    shedRGB:    opt.shedRGB || null,
+    strobe:     opt.strobe || false,    // point-glitter flashing (点滅)
+    crackleEnd: opt.crackleEnd || false,// パチパチ crackle burst at end of burn
+    bee:        opt.bee || false,       // helical spinning bee motion
+    ghostDelay: opt.ghostDelay || 0,    // dark until ghostDelay, then sweeps bright!
+    ghostDur:   opt.ghostDur || 0.55,
+    brightness: opt.brightness || 1.0,
+    phase:      Math.random() * 100
+  });
+}
+
+/* ---- 3D Rotation Utility (Random Shell Orientation in Space) ---- */
+function makeRandomBasis() {
+  const rx = randRange(-0.55, 0.55);
+  const ry = randRange(0, Math.PI * 2);
+  const rz = randRange(-0.45, 0.45);
+  const cx = Math.cos(rx), sx = Math.sin(rx);
+  const cy = Math.cos(ry), sy = Math.sin(ry);
+  const cz = Math.cos(rz), sz = Math.sin(rz);
+  return function rot(x, y, z) {
+    // Rotate X -> Z -> Y
+    let y1 = y * cx - z * sx;
+    let z1 = y * sx + z * cx;
+    let x2 = x * cz - y1 * sz;
+    let y2 = x * sz + y1 * cz;
+    let x3 = x2 * cy + z1 * sy;
+    let z3 = -x2 * sy + z1 * cy;
+    return [x3, y2, z3];
+  };
+}
+
+/* ---- Shell Launch ---- */
+function launchShell(xPct, targetYFrac, typeId, colorId, sizeScale = 1.15, extraOpt = {}) {
+  initAudio();
+
+  // Special immediate horizontal choreography types
+  if (typeId === 'niagara') {
+    createNiagaraShow(colorId);
+    return;
+  }
+  if (typeId === 'starmine') {
+    createWideStarmine(xPct, colorId, sizeScale);
+    return;
+  }
+
+  const horizonPx = viewH * (1 - HORIZON_FRAC);
+  const startX = (xPct / 100) * viewW;
+  const startY = horizonPx + 4;
+  const z = extraOpt.z !== undefined ? extraOpt.z : randRange(-90, 210);
+  const targetY = Math.max(viewH * 0.11, Math.min(horizonPx * 0.72, targetYFrac * viewH));
+
+  const duration = (0.95 + (1 - targetYFrac) * 0.52) * (0.92 + Math.random() * 0.16);
+  const grav = 220;
+  // Exact kinematic launch velocity to reach targetY near apex!
+  const vy = (targetY - startY - 0.5 * grav * duration * duration) / duration;
+  const driftX = randRange(-26, 26);
+
+  const shell = {
+    x: startX, y: startY, z,
+    vx: driftX, vy, vz: randRange(-15, 15),
+    grav,
+    age: 0,
+    duration,
+    type: typeId,
+    color: colorId,
+    size: sizeScale,
+    xPct,
+    tailRGB: extraOpt.silverTail ? COLORS.shiro.core : COLORS.kogane.trail,
+    risingFlowers: typeId === 'sanjakudama' || extraOpt.risingFlowers,
+    nextFlowerAt: 0.28,
+    trailAcc: 0
+  };
+  activeShells.push(shell);
+  playLaunchAudio(xPct, sizeScale, typeId === 'hachi' || Math.random() < 0.18);
+}
+
+/* ---- Shell Detonation Choreography (15 Authentic Japanese Types) ---- */
+function explodeShell(shell) {
+  const { x, y, z, type, color, size } = shell;
+  const prof = getProfile();
+  const mult = prof.starMult;
+  const col = pickColor(color);
+  const isRainbow = color === 'rainbow';
+  const contrastCol = pickColor(getContrastColorId(color));
+  const rot = makeRandomBasis();
+
+  // Base atmospheric flash & backlit smoke cloud (localized, never blows out the sky)
+  const flashCol = isRainbow ? COLORS.kogane.core : col.core;
+  addFlash(x, y, z, flashCol, 135 * size, 0.14 + 0.04 * size, 0.55 * Math.min(1.3, size));
+  addSmokeCluster(x, y, z, Math.round(6 + 4 * size), 48 * size, 52 * size);
+
+  if (SETTINGS.cameraShake && size >= 1.2) {
+    shakeMag = Math.max(shakeMag, (size - 1.0) * 0.0038);
+  }
+
+  // Helper to spawn a 3D Fibonacci spherical layer
+  function spawnSphere(count, speed, optFn) {
+    const n = Math.max(12, Math.round(count * mult));
+    const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+    for (let i = 0; i < n; i++) {
+      const yy = 1 - (2 * (i + 0.5)) / n;
+      const r = Math.sqrt(Math.max(0, 1 - yy * yy));
+      const theta = goldenAngle * i;
+      const [dx, dy, dz] = rot(Math.cos(theta) * r, yy, Math.sin(theta) * r);
+      const spd = speed * randRange(0.94, 1.06);
+      const o = optFn(i, n, dx, dy, dz);
+      addStar({
+        x, y, z,
+        vx: dx * spd, vy: dy * spd, vz: dz * spd,
+        ...o
+      });
+    }
+  }
+
+  let hasCrackle = false;
+  let isBee = false;
+
+  switch (type) {
+    case 'yaeshin': {
+      // 八重芯変化菊 (3 concentric spheres: inner core, middle pistil, outer color-shifting petals)
+      const shift1 = pickColor(PRISM_IDS[(COLOR_IDS.indexOf(color) + 2) % PRISM_IDS.length]);
+      const shift2 = pickColor(PRISM_IDS[(COLOR_IDS.indexOf(color) + 5) % PRISM_IDS.length]);
+      hasCrackle = true;
+
+      // Outer Chrysanthemum layer (long crisp charcoal trails + double color shift + end crackle)
+      spawnSphere(145 * size, 470 * size, (i) => {
+        const c = isRainbow ? pickColor(PRISM_IDS[i % PRISM_IDS.length]) : col;
+        return {
+          coreRGB: c.core, trailRGB: COLORS.kogane.trail, emberRGB: COLORS.kogane.ember,
+          shift1At: 0.42, shift1RGB: shift1.core,
+          shift2At: 0.72, shift2RGB: shift2.core,
+          life: randRange(2.35, 2.85), quadDrag: 0.0042, gravity: 66,
+          size: 3.4 * Math.sqrt(size), trailWidth: 1.85, trailMax: 26, hInterval: 0.013,
+          shedRate: 14 * prof.sparkRate, crackleEnd: i % 3 === 0
+        };
+      });
+      // Middle Pistil (親芯)
+      spawnSphere(72 * size, 305 * size, () => ({
+        coreRGB: contrastCol.core, trailRGB: contrastCol.trail, emberRGB: contrastCol.ember,
+        life: randRange(1.7, 2.1), quadDrag: 0.0052, gravity: 55,
+        size: 3.0 * Math.sqrt(size), trailWidth: 1.45, trailMax: 16, hInterval: 0.013,
+        strobe: true
+      }));
+      // Inner Core Pistil (小芯)
+      spawnSphere(36 * size, 165 * size, () => ({
+        coreRGB: COLORS.shiro.core, trailRGB: COLORS.shiro.trail, emberRGB: COLORS.shiro.ember,
+        life: randRange(1.15, 1.45), quadDrag: 0.006, gravity: 42,
+        size: 2.7 * Math.sqrt(size), trailWidth: 1.15, trailMax: 11, hInterval: 0.013
+      }));
+      break;
+    }
+
+    case 'shiniri': {
+      // 芯入り菊 (Classic Chrysanthemum with Pistil)
+      spawnSphere(135 * size, 455 * size, (i) => {
+        const c = isRainbow ? pickColor(PRISM_IDS[i % PRISM_IDS.length]) : col;
+        return {
+          coreRGB: c.core, trailRGB: COLORS.kogane.trail, emberRGB: COLORS.kogane.ember,
+          life: randRange(2.2, 2.65), quadDrag: 0.0043, gravity: 68,
+          size: 3.3 * Math.sqrt(size), trailWidth: 1.9, trailMax: 26, hInterval: 0.013,
+          shedRate: 16 * prof.sparkRate
+        };
+      });
+      spawnSphere(55 * size, 235 * size, () => ({
+        coreRGB: contrastCol.core, trailRGB: contrastCol.trail, emberRGB: contrastCol.ember,
+        life: randRange(1.45, 1.8), quadDrag: 0.0055, gravity: 52,
+        size: 2.9 * Math.sqrt(size), trailWidth: 1.35, trailMax: 15, hInterval: 0.013
+      }));
+      break;
+    }
+
+    case 'nishikikamuro': {
+      // 錦冠 (Golden Brocade Crown — long sweeping golden drapes + silver crackle tips)
+      hasCrackle = true;
+      spawnSphere(165 * size, 480 * size, (i) => ({
+        coreRGB: [1.0, 0.90, 0.58],
+        trailRGB: [1.0, 0.64, 0.20],
+        emberRGB: [0.85, 0.28, 0.04],
+        life: randRange(3.2, 4.1),
+        quadDrag: 0.0048,
+        linDrag: 0.25,
+        gravity: 92,
+        size: 3.4 * Math.sqrt(size),
+        trailWidth: 2.2,
+        trailMax: 34,
+        hInterval: 0.017,
+        shedRate: 24 * prof.sparkRate,
+        shedRGB: [1.0, 0.66, 0.24],
+        crackleEnd: i % 2 === 0
+      }));
+      // Warm golden inner glow core
+      spawnSphere(42 * size, 210 * size, () => ({
+        coreRGB: col.core, trailRGB: col.trail, emberRGB: col.ember,
+        life: randRange(1.5, 1.9), quadDrag: 0.006, gravity: 50,
+        size: 2.9, trailWidth: 1.3, trailMax: 12, strobe: true
+      }));
+      break;
+    }
+
+    case 'botan': {
+      // 牡丹 (Peony — dense vibrant clean stars, crisp jewel-like cores)
+      spawnSphere(160 * size, 440 * size, (i) => {
+        const c = isRainbow ? pickColor(PRISM_IDS[i % PRISM_IDS.length]) : col;
+        return {
+          coreRGB: c.core, trailRGB: c.core, emberRGB: c.trail,
+          life: randRange(1.75, 2.25), quadDrag: 0.0046, gravity: 58,
+          size: 3.6 * Math.sqrt(size), trailWidth: 1.45, trailMax: 11,
+          hInterval: 0.012, strobe: i % 4 === 0
+        };
+      });
+      break;
+    }
+
+    case 'yanagi': {
+      // 銀柳 (Weeping Willow — ultra-graceful slow silver-gold strands)
+      const isGold = color === 'kogane' || color === 'yamabuki';
+      const cMain = isGold ? COLORS.kogane : COLORS.shiro;
+      spawnSphere(115 * size, 395 * size, () => ({
+        coreRGB: cMain.core,
+        trailRGB: isGold ? [1.0, 0.68, 0.26] : [0.92, 0.88, 0.78],
+        emberRGB: [0.78, 0.42, 0.14],
+        life: randRange(3.6, 4.6),
+        quadDrag: 0.0056,
+        linDrag: 0.28,
+        gravity: 78,
+        size: 3.8 * Math.sqrt(size),
+        trailWidth: 2.8,
+        trailMax: 24,
+        hInterval: 0.025,
+        shedRate: 20 * prof.sparkRate,
+        shedRGB: [1.0, 0.78, 0.42]
+      }));
+      break;
+    }
+
+    case 'senrin': {
+      // 千輪菊 (Thousand Blooming Flowers — daughter shells scatter then detonate in staggered wave!)
+      const subCount = Math.round((14 + 7 * size) * Math.sqrt(mult));
+      const golden = Math.PI * (3 - Math.sqrt(5));
+      // Soft initial scatter pop
+      spawnSphere(32, 220 * size, () => ({
+        coreRGB: COLORS.kogane.core, trailRGB: COLORS.kogane.trail, emberRGB: COLORS.kogane.ember,
+        life: 0.65, quadDrag: 0.006, gravity: 45, size: 2.6, trailWidth: 1.5, trailMax: 8
+      }));
+
+      for (let f = 0; f < subCount; f++) {
+        const yy = 1 - (2 * (f + 0.5)) / subCount;
+        const r = Math.sqrt(Math.max(0, 1 - yy * yy));
+        const th = golden * f;
+        const [dx, dy, dz] = rot(Math.cos(th) * r, yy, Math.sin(th) * r);
+        const travelSpd = randRange(200, 340) * size;
+        const fuse = randRange(0.46, 0.96);
+
+        // Dim flying daughter comet star
+        addStar({
+          x, y, z,
+          vx: dx * travelSpd, vy: dy * travelSpd, vz: dz * travelSpd,
+          coreRGB: [1.0, 0.78, 0.44], trailRGB: [0.85, 0.42, 0.15], emberRGB: [0.5, 0.15, 0.04],
+          life: fuse, quadDrag: 0.0038, gravity: 65,
+          size: 2.4, trailWidth: 1.4, trailMax: 10, brightness: 0.65
+        });
+
+        // Estimate daughter position at detonation
+        const approxDist = travelSpd * fuse * 0.62;
+        const fx = x + dx * approxDist;
+        const fy = y + dy * approxDist + 0.5 * 65 * fuse * fuse;
+        const fz = z + dz * approxDist;
+        const miniCol = isRainbow
+          ? pickColor(PRISM_IDS[f % PRISM_IDS.length])
+          : (f % 3 === 0 ? contrastCol : col);
+
+        scheduleTask(fuse, () => {
+          addFlash(fx, fy, fz, miniCol.core, 85 * size, 0.18, 0.9);
+          addSmokeCluster(fx, fy, fz, 2, 18, 30 * size);
+          playBurstAudio((fx / viewW) * 100, fy / viewH, size * 0.45, false, false);
+          const miniN = Math.round(28 * mult);
+          for (let j = 0; j < miniN; j++) {
+            const a1 = Math.random() * Math.PI * 2;
+            const u = randRange(-1, 1);
+            const rr = Math.sqrt(1 - u * u);
+            const mSpd = randRange(135, 225) * size;
+            addStar({
+              x: fx, y: fy, z: fz,
+              vx: Math.cos(a1) * rr * mSpd,
+              vy: u * mSpd,
+              vz: Math.sin(a1) * rr * mSpd,
+              coreRGB: miniCol.core, trailRGB: miniCol.trail, emberRGB: miniCol.ember,
+              life: randRange(1.05, 1.5), quadDrag: 0.0062, gravity: 55,
+              size: 3.2 * Math.sqrt(size), trailWidth: 1.7, trailMax: 9,
+              strobe: j % 3 === 0
+            });
+          }
+        });
+      }
+      break;
+    }
+
+    case 'ghost': {
+      // 時差式鬼火 (Japanese Time-Lapse Ghost Shell — sweeping spherical wave across sky!)
+      const colB = pickColor(PRISM_IDS[(COLOR_IDS.indexOf(color) + 3) % PRISM_IDS.length]);
+      spawnSphere(175 * size, 460 * size, (i, n, dx, dy, dz) => {
+        // Wave travels smoothly across the sphere from left (-1) to right (+1)
+        const waveT = (dx * 0.85 + dy * 0.35 + 1.0) * 0.5;
+        return {
+          coreRGB: col.core, trailRGB: col.trail, emberRGB: col.ember,
+          shift1At: 0.52, shift1RGB: colB.core,
+          life: 2.85,
+          ghostDelay: 0.16 + waveT * 1.15,
+          ghostDur: 0.72,
+          quadDrag: 0.0044, gravity: 48,
+          size: 4.8 * Math.sqrt(size), trailWidth: 2.1, trailMax: 9,
+          strobe: true
+        };
+      });
+      break;
+    }
+
+    case 'yashinoki': {
+      // 大椰子 (Grand Golden Palm — heavy thick curving charcoal fronds + colored core ring)
+      const fronds = 8 + Math.floor(Math.random() * 3);
+      for (let b = 0; b < fronds; b++) {
+        const baseA = (b / fronds) * Math.PI * 2 + randRange(-0.18, 0.18);
+        const elev = randRange(-0.35, 0.45);
+        const [bx, by, bz] = rot(Math.cos(baseA) * Math.cos(elev), Math.sin(baseA) * Math.cos(elev), Math.sin(elev));
+        const cluster = Math.round(9 * mult);
+        for (let k = 0; k < cluster; k++) {
+          const spread = 0.085;
+          const spd = (360 + k * 24 + randRange(-20, 20)) * size;
+          addStar({
+            x, y, z,
+            vx: (bx + randRange(-spread, spread)) * spd,
+            vy: (by + randRange(-spread, spread)) * spd,
+            vz: (bz + randRange(-spread, spread)) * spd,
+            coreRGB: [1.0, 0.88, 0.52],
+            trailRGB: [1.0, 0.56, 0.16],
+            emberRGB: [0.82, 0.24, 0.04],
+            life: randRange(2.1, 2.8),
+            quadDrag: 0.0042, gravity: 98,
+            size: 5.2 * Math.sqrt(size), trailWidth: 4.2, trailMax: 22,
+            shedRate: 30 * prof.sparkRate, shedRGB: [1.0, 0.58, 0.18]
+          });
+        }
+      }
+      // Crisp colored peony pistil at palm heart
+      spawnSphere(50 * size, 230 * size, () => ({
+        coreRGB: col.core, trailRGB: col.trail, emberRGB: col.ember,
+        life: randRange(1.2, 1.6), quadDrag: 0.0055, gravity: 50,
+        size: 3.6, trailWidth: 1.8, trailMax: 8
+      }));
+      break;
+    }
+
+    case 'hachi': {
+      // 銀蜂 (Spinning Bees — erratic helical zipping tourbillions)
+      isBee = true;
+      const n = Math.round(78 * size * mult);
+      for (let i = 0; i < n; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const u = randRange(-0.85, 0.85);
+        const rr = Math.sqrt(1 - u * u);
+        const spd = randRange(190, 380) * size;
+        const c = isRainbow ? pickColor(PRISM_IDS[i % PRISM_IDS.length]) : (i % 3 === 0 ? COLORS.shiro : col);
+        addStar({
+          x, y, z,
+          vx: Math.cos(a) * rr * spd,
+          vy: u * spd,
+          vz: Math.sin(a) * rr * spd,
+          coreRGB: c.core, trailRGB: COLORS.kogane.trail, emberRGB: COLORS.kogane.ember,
+          life: randRange(1.6, 2.35),
+          quadDrag: 0.0024, linDrag: 0.55, gravity: 35,
+          size: 3.8 * Math.sqrt(size), trailWidth: 2.3, trailMax: 16,
+          bee: true, shedRate: 14 * prof.sparkRate
+        });
+      }
+      break;
+    }
+
+    case 'saturn': {
+      // 土星環 (3D Tilted Saturn with Equatorial Ring & Planet Core)
+      const ringN = Math.round(96 * size * mult);
+      const tiltX = randRange(0.95, 1.32);
+      const tiltZ = randRange(-0.55, 0.55);
+      const cx = Math.cos(tiltX), sx = Math.sin(tiltX);
+      const cz = Math.cos(tiltZ), sz = Math.sin(tiltZ);
+
+      for (let i = 0; i < ringN; i++) {
+        const th = (i / ringN) * Math.PI * 2;
+        let rx = Math.cos(th), ry = Math.sin(th), rz = 0;
+        // Tilt around X then Z
+        const y1 = ry * cx - rz * sx;
+        const z1 = ry * sx + rz * cx;
+        const x2 = rx * cz - y1 * sz;
+        const y2 = rx * sz + y1 * cz;
+        const spd = 475 * size * randRange(0.97, 1.03);
+        addStar({
+          x, y, z,
+          vx: x2 * spd, vy: y2 * spd, vz: z1 * spd,
+          coreRGB: COLORS.kogane.core, trailRGB: COLORS.kogane.trail, emberRGB: COLORS.kogane.ember,
+          life: randRange(2.1, 2.5), quadDrag: 0.0044, gravity: 52,
+          size: 4.2 * Math.sqrt(size), trailWidth: 2.4, trailMax: 13, strobe: true
+        });
+      }
+      // Contrasting planetary sphere
+      spawnSphere(80 * size, 235 * size, () => ({
+        coreRGB: col.core, trailRGB: col.trail, emberRGB: col.ember,
+        life: randRange(1.8, 2.2), quadDrag: 0.0052, gravity: 52,
+        size: 4.2 * Math.sqrt(size), trailWidth: 1.9, trailMax: 9
+      }));
+      break;
+    }
+
+    case 'sakura_shape': {
+      // 型物・桜 (5-Petal Japanese Cherry Blossom with notched petals & golden stamens)
+      const n = Math.round(115 * size * mult);
+      const yaw = randRange(-0.42, 0.42);
+      const cy = Math.cos(yaw), sy = Math.sin(yaw);
+      const cMain = color === 'kogane' ? COLORS.sakura : col;
+
+      for (let i = 0; i < n; i++) {
+        const t = (i / n) * Math.PI * 2;
+        // Authentic 5-petal sakura polar curve with delicate tip notch
+        const sector = ((t * 5) / (Math.PI * 2)) % 1;
+        const notch = 1.0 - 0.16 * Math.exp(-Math.pow((sector - 0.5) * 10.0, 2));
+        const rad = (0.44 + 0.56 * Math.pow(Math.abs(Math.sin(t * 2.5)), 0.72)) * notch;
+        const lx = Math.cos(t) * rad;
+        const ly = Math.sin(t) * rad;
+        const spd = 430 * size;
+        addStar({
+          x, y, z,
+          vx: lx * cy * spd, vy: ly * spd, vz: lx * sy * spd,
+          coreRGB: cMain.core, trailRGB: cMain.trail, emberRGB: cMain.ember,
+          life: randRange(2.0, 2.4), quadDrag: 0.0046, gravity: 46,
+          size: 4.4 * Math.sqrt(size), trailWidth: 2.1, trailMax: 11, strobe: i % 3 === 0
+        });
+      }
+      // Golden flower stamens
+      spawnSphere(24 * size, 125 * size, () => ({
+        coreRGB: COLORS.yamabuki.core, trailRGB: COLORS.kogane.trail, emberRGB: COLORS.kogane.ember,
+        life: randRange(1.5, 1.85), quadDrag: 0.0055, gravity: 44,
+        size: 3.5, trailWidth: 1.6, trailMax: 7
+      }));
+      break;
+    }
+
+    case 'heart_shape': {
+      // 型物・心 (3D Gently Tilted Luminous Heart)
+      const n = Math.round(105 * size * mult);
+      const yaw = randRange(-0.45, 0.45);
+      const cy = Math.cos(yaw), sy = Math.sin(yaw);
+      const cMain = color === 'kogane' ? COLORS.sakura : col;
+
+      for (let i = 0; i < n; i++) {
+        const t = (i / n) * Math.PI * 2;
+        const hx = (16 * Math.pow(Math.sin(t), 3)) / 16;
+        const hy = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) / 16;
+        const spd = 420 * size;
+        addStar({
+          x, y, z,
+          vx: hx * cy * spd, vy: hy * spd, vz: hx * sy * spd,
+          coreRGB: cMain.core, trailRGB: cMain.trail, emberRGB: cMain.ember,
+          life: randRange(2.0, 2.45), quadDrag: 0.0046, gravity: 46,
+          size: 4.5 * Math.sqrt(size), trailWidth: 2.2, trailMax: 11, strobe: i % 4 === 0
+        });
+      }
+      break;
+    }
+
+    case 'sanjakudama': {
+      // 三尺玉 (Monumental Japanese 3-Shaku Finale Shell: Massive Gold Brocade + Double Rainbow Pistil + Thunderous Crackle!)
+      hasCrackle = true;
+      const big = size * 1.25;
+      addFlash(x, y, z, [1.0, 0.90, 0.65], 210 * big, 0.22, 0.72);
+      addSmokeCluster(x, y, z, 12, 85 * big, 72 * big);
+
+      // Massive outer golden brocade willow canopy
+      spawnSphere(185 * big, 560 * big, (i) => ({
+        coreRGB: [1.0, 0.92, 0.62],
+        trailRGB: [1.0, 0.64, 0.20],
+        emberRGB: [0.85, 0.28, 0.05],
+        life: randRange(3.4, 4.4),
+        quadDrag: 0.0040, linDrag: 0.24, gravity: 88,
+        size: 3.8, trailWidth: 2.35, trailMax: 34, hInterval: 0.016,
+        shedRate: 22 * prof.sparkRate, shedRGB: [1.0, 0.66, 0.22],
+        crackleEnd: i % 2 === 0
+      }));
+      // Vivid mid-layer chrysanthemum ring
+      spawnSphere(100 * big, 365 * big, (i) => {
+        const c = isRainbow ? pickColor(PRISM_IDS[i % PRISM_IDS.length]) : col;
+        return {
+          coreRGB: c.core, trailRGB: c.trail, emberRGB: c.ember,
+          shift1At: 0.55, shift1RGB: COLORS.shiro.core,
+          life: randRange(2.2, 2.7), quadDrag: 0.0046, gravity: 62,
+          size: 3.4, trailWidth: 1.7, trailMax: 20, hInterval: 0.014, strobe: true
+        };
+      });
+      // Sparkling inner pistil
+      spawnSphere(50 * big, 195 * big, () => ({
+        coreRGB: contrastCol.core, trailRGB: contrastCol.trail, emberRGB: contrastCol.ember,
+        life: randRange(1.6, 2.0), quadDrag: 0.0055, gravity: 48,
+        size: 3.0, trailWidth: 1.35, trailMax: 12
+      }));
+      break;
+    }
+
+    default: {
+      spawnSphere(130 * size, 430 * size, () => ({
+        coreRGB: col.core, trailRGB: col.trail, emberRGB: col.ember,
+        life: randRange(2.0, 2.5), quadDrag: 0.0045, gravity: 64,
+        size: 4.2 * Math.sqrt(size), trailWidth: 2.5, trailMax: 15
+      }));
+    }
+  }
+
+  playBurstAudio(shell.xPct, y / viewH, size * (type === 'sanjakudama' ? 1.35 : 1.0), hasCrackle, isBee);
+}
+
+/* ---- Choreographed Wide Starmine (ワイドスターマイン) ---- */
+function createWideStarmine(centerPct, colorId, sizeScale) {
+  const c1 = colorId === 'rainbow' ? 'aka' : colorId;
+  const c2 = getContrastColorId(c1);
+  // Wave 1: Rapid 5-point fan of vibrant peonies
+  const positions = [18, 34, 50, 66, 82];
+  positions.forEach((p, idx) => {
+    scheduleTask(idx * 0.14, () => {
+      const col = colorId === 'rainbow' ? PRISM_IDS[idx % PRISM_IDS.length] : (idx % 2 === 0 ? c1 : c2);
+      launchShell(p, randRange(0.28, 0.38), 'botan', col, sizeScale * 0.85);
+    });
+  });
+  // Wave 2: Symmetrical Bees + Chrysanthemums
+  scheduleTask(1.05, () => {
+    launchShell(26, 0.26, 'shiniri', c2, sizeScale * 1.0);
+    launchShell(74, 0.26, 'shiniri', c2, sizeScale * 1.0);
+  });
+  scheduleTask(1.45, () => {
+    launchShell(38, 0.34, 'hachi', 'shiro', sizeScale * 0.85);
+    launchShell(62, 0.34, 'hachi', 'shiro', sizeScale * 0.85);
+  });
+  // Wave 3: Grand Center Kamuro + Flanking Yaeshin
+  scheduleTask(2.15, () => {
+    launchShell(22, 0.24, 'yaeshin', c1, sizeScale * 1.05);
+    launchShell(78, 0.24, 'yaeshin', c1, sizeScale * 1.05);
+  });
+  scheduleTask(2.55, () => {
+    launchShell(Math.max(25, Math.min(75, centerPct)), 0.19, 'nishikikamuro', 'kogane', sizeScale * 1.25);
+  });
+}
+
+/* ---- Grand Niagara Waterfall (ナイアガラ大瀑布) ---- */
+function createNiagaraShow(colorId) {
+  playNiagaraAudio();
+  const prof = getProfile();
+  const horizonPx = viewH * (1 - HORIZON_FRAC);
+  const topY = horizonPx - Math.min(220, viewH * 0.27);
+  const cols = Math.round(58 * prof.starMult);
+  const leftX = viewW * 0.10;
+  const spanW = viewW * 0.80;
+  const col = colorId === 'kogane' ? COLORS.kogane : COLORS.shiro;
+
+  // Ignites from center outward like a real suspended pyrotechnic wire!
+  for (let i = 0; i < cols; i++) {
+    const u = i / Math.max(1, cols - 1);
+    const x = leftX + u * spanW;
+    const distFromCenter = Math.abs(u - 0.5) * 2;
+    const igniteDelay = distFromCenter * 0.95;
+
+    // Emit pouring molten curtains for 4.2 seconds per node
+    for (let wave = 0; wave < 15; wave++) {
+      scheduleTask(igniteDelay + wave * 0.26 + randRange(0, 0.08), () => {
+        if (wave === 0) {
+          addFlash(x, topY, 40, col.core, 65, 0.35, 0.55);
+          if (i % 5 === 0) addSmokeCluster(x, topY, 40, 1, 15, 42);
+        }
+        // Molten falling stream star
+        addStar({
+          x: x + randRange(-5, 5),
+          y: topY + randRange(-3, 3),
+          z: randRange(20, 60),
+          vx: randRange(-8, 8) + windX * 0.25,
+          vy: randRange(18, 48),
+          vz: 0,
+          coreRGB: [1.0, 0.97, 0.88],
+          trailRGB: [1.0, 0.84, 0.52],
+          emberRGB: [0.92, 0.48, 0.14],
+          life: randRange(1.55, 2.2),
+          quadDrag: 0.0025, linDrag: 0.4, gravity: 118,
+          size: 3.1, trailWidth: 2.3, trailMax: 15,
+          shedRate: 12 * prof.sparkRate, shedRGB: [1.0, 0.82, 0.45],
+          strobe: Math.random() < 0.35
+        });
+      });
+    }
+  }
+}
+
+/* ---- Physics Step ---- */
+function updateSimulation(dt) {
+  simTime += dt;
+  windX = 10 + Math.sin(simTime * 0.27) * 9 + Math.cos(simTime * 0.63) * 4;
+
+  // Decay camera shockwave shake
+  if (shakeMag > 0.00005) {
+    shakeMag *= Math.exp(-dt * 9.5);
+    shakeX = (Math.random() * 2 - 1) * shakeMag;
+    shakeY = (Math.random() * 2 - 1) * shakeMag;
+  } else {
+    shakeMag = shakeX = shakeY = 0;
+  }
+
+  // Execute due scheduled tasks
+  for (let i = delayedTasks.length - 1; i >= 0; i--) {
+    if (simTime >= delayedTasks[i].t) {
+      const fn = delayedTasks[i].fn;
+      delayedTasks.splice(i, 1);
+      fn();
+    }
+  }
+
+  const horizonPx = viewH * (1 - HORIZON_FRAC);
+  const prof = getProfile();
+
+  // 1. Update Ascending Shells (打ち上げ玉)
+  for (let i = activeShells.length - 1; i >= 0; i--) {
+    const s = activeShells[i];
+    s.age += dt;
+    s.vy += s.grav * dt;
+    s.x += (s.vx + windX * 0.15) * dt;
+    s.y += s.vy * dt;
+    s.z += s.vz * dt;
+
+    // Dense glowing charcoal ascending tail (昇り尾)
+    s.trailAcc += dt * 115 * prof.sparkRate;
+    while (s.trailAcc >= 1) {
+      s.trailAcc -= 1;
+      addSpark(
+        s.x + randRange(-2, 2), s.y + randRange(-2, 2), s.z,
+        randRange(-14, 14) - s.vx * 0.08, randRange(18, 65), randRange(-10, 10),
+        s.tailRGB, randRange(2.0, 3.6), randRange(0.24, 0.58), 3.4, 58, true
+      );
+    }
+
+    // Optional rising mini blossoms (昇り小花) on grand shells!
+    if (s.risingFlowers && s.age >= s.nextFlowerAt && s.age < s.duration - 0.18) {
+      s.nextFlowerAt += 0.24;
+      const fCol = pickColor(PRISM_IDS[Math.floor(Math.random() * PRISM_IDS.length)]);
+      addFlash(s.x, s.y, s.z, fCol.core, 45, 0.14, 0.8);
+      for (let k = 0; k < 14; k++) {
+        const a = (k / 14) * Math.PI * 2;
+        addSpark(s.x, s.y, s.z, Math.cos(a) * 95, Math.sin(a) * 95, randRange(-40, 40),
+          fCol.core, 2.8, randRange(0.35, 0.6), 3.2, 42, true);
+      }
+    }
+
+    if (s.age >= s.duration) {
+      explodeShell(s);
+      activeShells.splice(i, 1);
+    }
+  }
+
+  // 2. Update Pyrotechnic Stars (星) & Trail Histories
+  let wIdx = 0;
+  for (let i = 0; i < stars.length; i++) {
+    const st = stars[i];
+    st.age += dt;
+    if (st.age >= st.life) {
+      // Optional crackle micro-burst at end of star burn (菊先パチパチ)
+      if (st.crackleEnd && sparks.length < 15000) {
+        const cnt = Math.round(5 * prof.sparkRate);
+        for (let c = 0; c < cnt; c++) {
+          const a = Math.random() * Math.PI * 2;
+          const sp = randRange(35, 115);
+          addSpark(st.x, st.y, st.z, Math.cos(a) * sp, Math.sin(a) * sp, randRange(-40, 40),
+            [1.0, 0.96, 0.84], randRange(2.4, 4.4), randRange(0.10, 0.24), 4.8, 35, true);
+        }
+      }
+      continue;
+    }
+
+    // Quadratic + linear aerodynamic drag (authentic ballistics!)
+    const speed = Math.hypot(st.vx, st.vy, st.vz);
+    const dragDenom = 1.0 + (st.quadDrag * speed + st.linDrag) * dt;
+    st.vx /= dragDenom;
+    st.vy /= dragDenom;
+    st.vz /= dragDenom;
+
+    // Gravity & gentle night wind
+    st.vy += st.gravity * dt;
+    st.vx += windX * 0.16 * dt;
+
+    // Spinning Bee erratic jet propulsion
+    if (st.bee) {
+      const ang = st.age * 24 + st.phase;
+      st.vx += Math.cos(ang) * 420 * dt;
+      st.vy += Math.sin(ang * 1.13) * 420 * dt;
+      st.vz += Math.sin(ang * 0.77) * 260 * dt;
+    }
+
+    st.x += st.vx * dt;
+    st.y += st.vy * dt;
+    st.z += st.vz * dt;
+
+    // Splash / extinguish cleanly upon hitting lake water surface
+    if (st.y > horizonPx + 2) {
+      continue;
+    }
+
+    // Update trail ring buffer
+    const proj = project3D(st.x, st.y, st.z);
+    st.hSampleAcc += dt;
+    if (st.hSampleAcc >= st.hInterval) {
+      st.hSampleAcc = 0;
+      const limit = Math.min(st.hCount, st.trailMax - 1);
+      for (let k = limit; k >= 1; k--) {
+        st.hx[k] = st.hx[k - 1];
+        st.hy[k] = st.hy[k - 1];
+      }
+      st.hx[0] = proj.sx;
+      st.hy[0] = proj.sy;
+      if (st.hCount < st.trailMax) st.hCount++;
+    } else {
+      st.hx[0] = proj.sx;
+      st.hy[0] = proj.sy;
+    }
+
+    // Shed drifting charcoal micro-sparks (火の粉)
+    const frac = st.age / st.life;
+    if (st.shedRate > 0 && frac < 0.88) {
+      st.shedAcc += st.shedRate * dt * (1.0 - frac * 0.45);
+      while (st.shedAcc >= 1) {
+        st.shedAcc -= 1;
+        addSpark(
+          st.x, st.y, st.z,
+          st.vx * 0.14 + randRange(-16, 16),
+          st.vy * 0.14 + randRange(-12, 22),
+          st.vz * 0.14 + randRange(-14, 14),
+          st.shedRGB || st.trailRGB,
+          randRange(1.4, 2.7),
+          randRange(0.28, 0.72),
+          3.2, 52, true
+        );
+      }
+    }
+
+    stars[wIdx++] = st;
+  }
+  stars.length = wIdx;
+
+  // 3. Update Micro-Sparks & Crackles
+  let sIdx = 0;
+  for (let i = 0; i < sparks.length; i++) {
+    const sp = sparks[i];
+    sp.age += dt;
+    if (sp.age >= sp.life) continue;
+    const damp = Math.exp(-sp.drag * dt);
+    sp.vx = sp.vx * damp + windX * 0.28 * dt;
+    sp.vy = sp.vy * damp + sp.grav * dt;
+    sp.vz *= damp;
+    sp.x += sp.vx * dt;
+    sp.y += sp.vy * dt;
+    sp.z += sp.vz * dt;
+    if (sp.y > horizonPx + 2) continue;
+    sparks[sIdx++] = sp;
+  }
+  sparks.length = sIdx;
+
+  // 4. Update Atmospheric Flashes
+  let fIdx = 0;
+  for (let i = 0; i < flashes.length; i++) {
+    const fl = flashes[i];
+    fl.age += dt;
+    if (fl.age >= fl.life) continue;
+    flashes[fIdx++] = fl;
+  }
+  flashes.length = fIdx;
+
+  // 5. Update Volumetric Illuminated Smoke Clouds
+  let smIdx = 0;
+  for (let i = 0; i < smokes.length; i++) {
+    const sm = smokes[i];
+    sm.age += dt;
+    if (sm.age >= sm.life) continue;
+    sm.vx *= Math.exp(-dt * 1.1);
+    sm.vy *= Math.exp(-dt * 1.1);
+    sm.x += (sm.vx + windX * 0.65) * dt;
+    sm.y += (sm.vy - 4.5) * dt;
+    sm.radius += sm.growRate * dt;
+
+    // Accumulate real-time illumination from active flashes & nearby bright stars
+    let lr = 0.015, lg = 0.022, lb = 0.048;
+    for (let j = 0; j < flashes.length; j++) {
+      const fl = flashes[j];
+      const fDecay = Math.pow(1 - fl.age / fl.life, 1.8) * fl.intensity;
+      const dist = Math.hypot(sm.x - fl.x, sm.y - fl.y) + 45;
+      const att = (24000 / (dist * dist)) * fDecay;
+      lr += fl.r * att;
+      lg += fl.g * att;
+      lb += fl.b * att;
+    }
+    // Sample every 12th active star for sustained colorful smoke illumination
+    for (let j = 0; j < stars.length; j += 12) {
+      const st = stars[j];
+      const dx = sm.x - st.x, dy = sm.y - st.y;
+      const d2 = dx * dx + dy * dy + 2200;
+      if (d2 < 75000) {
+        const att = (1100 / d2) * (1 - st.age / st.life);
+        lr += st.coreRGB[0] * att;
+        lg += st.coreRGB[1] * att;
+        lb += st.coreRGB[2] * att;
+      }
+    }
+    sm.lr += (Math.min(1.3, lr) - sm.lr) * Math.min(1, dt * 11);
+    sm.lg += (Math.min(1.3, lg) - sm.lg) * Math.min(1, dt * 11);
+    sm.lb += (Math.min(1.3, lb) - sm.lb) * Math.min(1, dt * 11);
+
+    smokes[smIdx++] = sm;
+  }
+  smokes.length = smIdx;
+}
+
+/* ============================================================================
+   6. GPU GEOMETRY PACKING & MULTI-PASS RENDER PIPELINE
+   ============================================================================ */
+function pushQuad(arr, offset, x, y, halfSize, r, g, b, a, kind) {
+  const x0 = x - halfSize, x1 = x + halfSize;
+  const y0 = y - halfSize, y1 = y + halfSize;
+  // Tri 1
+  arr[offset++] = x0; arr[offset++] = y0; arr[offset++] = -1; arr[offset++] = -1; arr[offset++] = r; arr[offset++] = g; arr[offset++] = b; arr[offset++] = a; arr[offset++] = kind;
+  arr[offset++] = x1; arr[offset++] = y0; arr[offset++] =  1; arr[offset++] = -1; arr[offset++] = r; arr[offset++] = g; arr[offset++] = b; arr[offset++] = a; arr[offset++] = kind;
+  arr[offset++] = x0; arr[offset++] = y1; arr[offset++] = -1; arr[offset++] =  1; arr[offset++] = r; arr[offset++] = g; arr[offset++] = b; arr[offset++] = a; arr[offset++] = kind;
+  // Tri 2
+  arr[offset++] = x1; arr[offset++] = y0; arr[offset++] =  1; arr[offset++] = -1; arr[offset++] = r; arr[offset++] = g; arr[offset++] = b; arr[offset++] = a; arr[offset++] = kind;
+  arr[offset++] = x1; arr[offset++] = y1; arr[offset++] =  1; arr[offset++] =  1; arr[offset++] = r; arr[offset++] = g; arr[offset++] = b; arr[offset++] = a; arr[offset++] = kind;
+  arr[offset++] = x0; arr[offset++] = y1; arr[offset++] = -1; arr[offset++] =  1; arr[offset++] = r; arr[offset++] = g; arr[offset++] = b; arr[offset++] = a; arr[offset++] = kind;
+  return offset;
+}
+
+function drawFSQuad(attribLoc) {
+  gl.bindBuffer(gl.ARRAY_BUFFER, fsQuadBuf);
+  gl.enableVertexAttribArray(attribLoc);
+  gl.vertexAttribPointer(attribLoc, 2, gl.FLOAT, false, 0, 0);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+}
+
+function runBlurPass(srcFBO, tmpFBO, dstFBO) {
+  gl.useProgram(progBlur);
+  gl.disable(gl.BLEND);
+
+  // Horizontal blur
+  gl.bindFramebuffer(gl.FRAMEBUFFER, tmpFBO.fbo);
+  gl.viewport(0, 0, tmpFBO.w, tmpFBO.h);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, srcFBO.tex);
+  gl.uniform1i(locBlur.tex, 0);
+  gl.uniform2f(locBlur.dir, 1.35 / tmpFBO.w, 0.0);
+  drawFSQuad(locBlur.pos);
+
+  // Vertical blur
+  gl.bindFramebuffer(gl.FRAMEBUFFER, dstFBO.fbo);
+  gl.viewport(0, 0, dstFBO.w, dstFBO.h);
+  gl.bindTexture(gl.TEXTURE_2D, tmpFBO.tex);
+  gl.uniform2f(locBlur.dir, 0.0, 1.35 / dstFBO.h);
+  drawFSQuad(locBlur.pos);
+}
+
+function renderFrame(nowSec) {
+  let rOff = 0, rVerts = 0;
+  let qOff = 0, qVerts = 0;
+  let smOff = 0, smVerts = 0;
+  const maxROff = maxRibbonSegs * 6 * RIBBON_STRIDE;
+  const maxQOff = maxQuadCount * 6 * QUAD_STRIDE;
+
+  // Compute subtle localized ambient sky flash color (never washes out the midnight sky!)
+  let ambR = 0, ambG = 0, ambB = 0;
+  for (let i = 0; i < flashes.length; i++) {
+    const fl = flashes[i];
+    const k = Math.pow(1 - fl.age / fl.life, 2.1) * fl.intensity * 0.045;
+    ambR += fl.r * k;
+    ambG += fl.g * k;
+    ambB += fl.b * k;
+  }
+  const starAmbient = Math.min(0.024, stars.length * 0.000014);
+  ambR = Math.min(0.065, ambR + starAmbient * 0.9);
+  ambG = Math.min(0.060, ambG + starAmbient * 0.72);
+  ambB = Math.min(0.070, ambB + starAmbient * 0.55);
+
+  // 1. Pack Smoke Clouds (subtle backlit pyrotechnic wisps)
+  if (SETTINGS.smokeEnabled) {
+    for (let i = 0; i < smokes.length; i++) {
+      const sm = smokes[i];
+      const frac = sm.age / sm.life;
+      const fadeIn = Math.min(1, sm.age * 2.2);
+      const fadeOut = Math.pow(1 - frac, 1.5);
+      const alpha = fadeIn * fadeOut * 0.22;
+      if (alpha < 0.004) continue;
+      const p = project3D(sm.x, sm.y, sm.z);
+      const rad = sm.radius * p.scale;
+      smOff = pushQuad(smokeData, smOff, p.sx, p.sy, rad, sm.lr * 0.65, sm.lg * 0.65, sm.lb * 0.65, alpha, sm.seed);
+      smVerts += 6;
+    }
+  }
+
+  // 2. Pack Burst Flashes (Kind 2)
+  for (let i = 0; i < flashes.length; i++) {
+    if (qOff + 54 > maxQOff) break;
+    const fl = flashes[i];
+    const frac = fl.age / fl.life;
+    const a = Math.pow(1 - frac, 2.4) * fl.intensity * 0.42;
+    const p = project3D(fl.x, fl.y, fl.z);
+    const rad = fl.radius * p.scale * (0.65 + 0.50 * frac);
+    qOff = pushQuad(quadData, qOff, p.sx, p.sy, rad, fl.r, fl.g, fl.b, a, 2.0);
+    qVerts += 6;
+  }
+
+  // 3. Pack Ascending Shells (bright hot star head)
+  for (let i = 0; i < activeShells.length; i++) {
+    if (qOff + 54 > maxQOff) break;
+    const s = activeShells[i];
+    const p = project3D(s.x, s.y, s.z);
+    qOff = pushQuad(quadData, qOff, p.sx, p.sy, 8.5 * p.scale, 1.0, 0.88, 0.56, 1.05, 0.0);
+    qVerts += 6;
+  }
+
+  // 4. Pack Stars + Continuous Tapered Ribbons
+  for (let i = 0; i < stars.length; i++) {
+    const st = stars[i];
+    const frac = st.age / st.life;
+
+    // Ghost Shell Time-Lapse visibility curve
+    let vis = 1.0;
+    if (st.ghostDelay > 0) {
+      const localT = st.age - st.ghostDelay;
+      if (localT < 0 || localT > st.ghostDur) {
+        vis = 0.0;
+      } else {
+        const u = localT / st.ghostDur;
+        vis = Math.sin(u * Math.PI);
+        vis = Math.pow(vis, 0.55);
+      }
+    } else {
+      // Smooth burn-out at end of life
+      vis = frac < 0.75 ? 1.0 : Math.pow(1.0 - (frac - 0.75) / 0.25, 1.45);
+    }
+
+    if (vis < 0.015) continue;
+
+    // Strobe glitter modulation (点滅)
+    if (st.strobe) {
+      const flk = 0.52 + 0.48 * Math.sin(st.age * 34.0 + st.phase);
+      vis *= flk;
+    }
+
+    // Active star color (supports 2-stage Japanese color changes!)
+    let cr = st.coreRGB[0], cg = st.coreRGB[1], cb = st.coreRGB[2];
+    if (st.shift2RGB && frac > st.shift2At) {
+      const k = Math.min(1, (frac - st.shift2At) * 7.0);
+      cr += (st.shift2RGB[0] - cr) * k;
+      cg += (st.shift2RGB[1] - cg) * k;
+      cb += (st.shift2RGB[2] - cb) * k;
+    } else if (st.shift1RGB && frac > st.shift1At) {
+      const k = Math.min(1, (frac - st.shift1At) * 7.0);
+      cr += (st.shift1RGB[0] - cr) * k;
+      cg += (st.shift1RGB[1] - cg) * k;
+      cb += (st.shift1RGB[2] - cb) * k;
+    }
+
+    const p = project3D(st.x, st.y, st.z);
+    const depthFade = Math.min(1.15, p.scale * p.scale);
+    const alphaHead = vis * st.brightness * depthFade;
+
+    // Draw crisp incandescent star head quad (Kind 0)
+    if (qOff + 54 <= maxQOff) {
+      const headRad = st.size * p.scale * (1.75 + 0.25 * vis);
+      qOff = pushQuad(quadData, qOff, p.sx, p.sy, headRad, cr, cg, cb, alphaHead * 0.92, 0.0);
+      qVerts += 6;
+    }
+
+    // Draw smooth tapered glowing trail ribbon
+    const hLen = st.hCount;
+    if (hLen >= 2) {
+      const baseHalfW = st.trailWidth * p.scale * 1.0;
+      for (let k = 0; k < hLen - 1; k++) {
+        if (rOff + 48 > maxROff) break;
+        const x0 = st.hx[k],     y0 = st.hy[k];
+        const x1 = st.hx[k + 1], y1 = st.hy[k + 1];
+        const dx = x1 - x0, dy = y1 - y0;
+        const segLen = Math.hypot(dx, dy);
+        if (segLen < 0.25 || segLen > 240) continue;
+
+        const nx = -dy / segLen;
+        const ny =  dx / segLen;
+
+        const t0 = k / (hLen - 1);
+        const t1 = (k + 1) / (hLen - 1);
+
+        const w0 = baseHalfW * (1.0 - t0 * 0.72);
+        const w1 = baseHalfW * (1.0 - t1 * 0.72);
+
+        const a0 = alphaHead * Math.pow(1.0 - t0, 1.55) * 0.78;
+        const a1 = alphaHead * Math.pow(1.0 - t1, 1.55) * 0.78;
+        if (a0 < 0.008) break;
+
+        // Temperature cooling gradient along trail: core color -> golden trail -> cooling ember!
+        const c0r = cr + (st.trailRGB[0] - cr) * Math.min(1, t0 * 1.4);
+        const c0g = cg + (st.trailRGB[1] - cg) * Math.min(1, t0 * 1.4);
+        const c0b = cb + (st.trailRGB[2] - cb) * Math.min(1, t0 * 1.4);
+
+        const eMix = Math.max(0, (t1 - 0.35) / 0.65);
+        const c1r = st.trailRGB[0] + (st.emberRGB[0] - st.trailRGB[0]) * eMix;
+        const c1g = st.trailRGB[1] + (st.emberRGB[1] - st.trailRGB[1]) * eMix;
+        const c1b = st.trailRGB[2] + (st.emberRGB[2] - st.trailRGB[2]) * eMix;
+
+        const p0lx = x0 - nx * w0, p0ly = y0 - ny * w0;
+        const p0rx = x0 + nx * w0, p0ry = y0 + ny * w0;
+        const p1lx = x1 - nx * w1, p1ly = y1 - ny * w1;
+        const p1rx = x1 + nx * w1, p1ry = y1 + ny * w1;
+
+        // Tri 1
+        ribbonData[rOff++] = p0lx; ribbonData[rOff++] = p0ly; ribbonData[rOff++] = -1; ribbonData[rOff++] = t0; ribbonData[rOff++] = c0r; ribbonData[rOff++] = c0g; ribbonData[rOff++] = c0b; ribbonData[rOff++] = a0;
+        ribbonData[rOff++] = p0rx; ribbonData[rOff++] = p0ry; ribbonData[rOff++] =  1; ribbonData[rOff++] = t0; ribbonData[rOff++] = c0r; ribbonData[rOff++] = c0g; ribbonData[rOff++] = c0b; ribbonData[rOff++] = a0;
+        ribbonData[rOff++] = p1lx; ribbonData[rOff++] = p1ly; ribbonData[rOff++] = -1; ribbonData[rOff++] = t1; ribbonData[rOff++] = c1r; ribbonData[rOff++] = c1g; ribbonData[rOff++] = c1b; ribbonData[rOff++] = a1;
+        // Tri 2
+        ribbonData[rOff++] = p0rx; ribbonData[rOff++] = p0ry; ribbonData[rOff++] =  1; ribbonData[rOff++] = t0; ribbonData[rOff++] = c0r; ribbonData[rOff++] = c0g; ribbonData[rOff++] = c0b; ribbonData[rOff++] = a0;
+        ribbonData[rOff++] = p1rx; ribbonData[rOff++] = p1ry; ribbonData[rOff++] =  1; ribbonData[rOff++] = t1; ribbonData[rOff++] = c1r; ribbonData[rOff++] = c1g; ribbonData[rOff++] = c1b; ribbonData[rOff++] = a1;
+        ribbonData[rOff++] = p1lx; ribbonData[rOff++] = p1ly; ribbonData[rOff++] = -1; ribbonData[rOff++] = t1; ribbonData[rOff++] = c1r; ribbonData[rOff++] = c1g; ribbonData[rOff++] = c1b; ribbonData[rOff++] = a1;
+        rVerts += 6;
+      }
+    }
+  }
+
+  // 5. Pack Micro-Sparks & Crackles (Kind 1)
+  for (let i = 0; i < sparks.length; i++) {
+    if (qOff + 54 > maxQOff) break;
+    const sp = sparks[i];
+    const frac = sp.age / sp.life;
+    let a = Math.pow(1.0 - frac, 1.35) * 0.88;
+    if (sp.twinkle) a *= (0.45 + 0.55 * Math.sin(sp.age * 42 + sp.phase));
+    if (a < 0.02) continue;
+    const p = project3D(sp.x, sp.y, sp.z);
+    const rad = sp.size * p.scale * (1.2 + 0.5 * (1 - frac));
+    qOff = pushQuad(quadData, qOff, p.sx, p.sy, rad, sp.r, sp.g, sp.b, a, 1.0);
+    qVerts += 6;
+  }
+
+  /* ---- PASS 1: Smoke FBO ---- */
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbos.smoke.fbo);
+  gl.viewport(0, 0, fbos.smoke.w, fbos.smoke.h);
+  gl.clearColor(0, 0, 0, 0);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+
+  if (smVerts > 0) {
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.useProgram(progSmoke);
+    gl.uniform2f(locSmoke.res, viewW, viewH);
+    gl.bindBuffer(gl.ARRAY_BUFFER, smokeBuf);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, smokeData.subarray(0, smOff));
+    const st = SMOKE_STRIDE * 4;
+    gl.enableVertexAttribArray(locSmoke.pos);   gl.vertexAttribPointer(locSmoke.pos,   2, gl.FLOAT, false, st, 0);
+    gl.enableVertexAttribArray(locSmoke.local); gl.vertexAttribPointer(locSmoke.local, 2, gl.FLOAT, false, st, 8);
+    gl.enableVertexAttribArray(locSmoke.col);   gl.vertexAttribPointer(locSmoke.col,   4, gl.FLOAT, false, st, 16);
+    gl.enableVertexAttribArray(locSmoke.seed);  gl.vertexAttribPointer(locSmoke.seed,  1, gl.FLOAT, false, st, 32);
+    gl.drawArrays(gl.TRIANGLES, 0, smVerts);
+  }
+
+  /* ---- PASS 2: Additive HDR Fireworks FBO (Ribbons + Star Cores + Sparks + Flashes) ---- */
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbos.fire.fbo);
+  gl.viewport(0, 0, fbos.fire.w, fbos.fire.h);
+  gl.clearColor(0, 0, 0, 0);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.ONE, gl.ONE);
+
+  if (rVerts > 0) {
+    gl.useProgram(progRibbon);
+    gl.uniform2f(locRibbon.res, viewW, viewH);
+    gl.bindBuffer(gl.ARRAY_BUFFER, ribbonBuf);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, ribbonData.subarray(0, rOff));
+    const st = RIBBON_STRIDE * 4;
+    gl.enableVertexAttribArray(locRibbon.pos); gl.vertexAttribPointer(locRibbon.pos, 2, gl.FLOAT, false, st, 0);
+    gl.enableVertexAttribArray(locRibbon.uv);  gl.vertexAttribPointer(locRibbon.uv,  2, gl.FLOAT, false, st, 8);
+    gl.enableVertexAttribArray(locRibbon.col); gl.vertexAttribPointer(locRibbon.col, 4, gl.FLOAT, false, st, 16);
+    gl.drawArrays(gl.TRIANGLES, 0, rVerts);
+  }
+
+  if (qVerts > 0) {
+    gl.useProgram(progQuad);
+    gl.uniform2f(locQuad.res, viewW, viewH);
+    gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, quadData.subarray(0, qOff));
+    const st = QUAD_STRIDE * 4;
+    gl.enableVertexAttribArray(locQuad.pos);   gl.vertexAttribPointer(locQuad.pos,   2, gl.FLOAT, false, st, 0);
+    gl.enableVertexAttribArray(locQuad.local); gl.vertexAttribPointer(locQuad.local, 2, gl.FLOAT, false, st, 8);
+    gl.enableVertexAttribArray(locQuad.col);   gl.vertexAttribPointer(locQuad.col,   4, gl.FLOAT, false, st, 16);
+    gl.enableVertexAttribArray(locQuad.kind);  gl.vertexAttribPointer(locQuad.kind,  1, gl.FLOAT, false, st, 32);
+    gl.drawArrays(gl.TRIANGLES, 0, qVerts);
+  }
+
+  /* ---- PASS 3: Dual-Octave Gaussian Bloom ---- */
+  runBlurPass(fbos.fire, fbos.bloomA1, fbos.bloomA2);
+  runBlurPass(fbos.bloomA2, fbos.bloomB1, fbos.bloomB2);
+  runBlurPass(fbos.bloomB2, fbos.bloomB1, fbos.bloomB2);
+
+  /* ---- PASS 4: Composite Sky + Mt. Fuji + Fireworks + Bloom -> sceneFBO ---- */
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbos.scene.fbo);
+  gl.viewport(0, 0, fbos.scene.w, fbos.scene.h);
+  gl.disable(gl.BLEND);
+  gl.useProgram(progScene);
+
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, fbos.fire.tex);    gl.uniform1i(locScene.fireTex, 0);
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, fbos.bloomA2.tex); gl.uniform1i(locScene.bloomTight, 1);
+  gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, fbos.bloomB2.tex); gl.uniform1i(locScene.bloomWide, 2);
+  gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, fbos.smoke.tex);   gl.uniform1i(locScene.smokeTex, 3);
+
+  gl.uniform2f(locScene.res, viewW, viewH);
+  gl.uniform1f(locScene.time, nowSec);
+  gl.uniform1f(locScene.horizon, HORIZON_FRAC);
+  gl.uniform1f(locScene.hdrMode, useHDRFBO ? 1.0 : 0.0);
+  gl.uniform3f(locScene.ambFlash, ambR, ambG, ambB);
+  drawFSQuad(locScene.pos);
+
+  /* ---- PASS 5: Final Screen Output + Real-Time Rippling Lake Reflection ---- */
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.viewport(0, 0, renderW, renderH);
+  gl.useProgram(progFinal);
+
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, fbos.scene.tex); gl.uniform1i(locFinal.sceneTex, 0);
+  gl.uniform2f(locFinal.res, viewW, viewH);
+  gl.uniform1f(locFinal.time, nowSec);
+  gl.uniform1f(locFinal.horizon, HORIZON_FRAC);
+  gl.uniform1f(locFinal.waterOn, SETTINGS.waterReflection ? 1.0 : 0.0);
+  gl.uniform2f(locFinal.shake, shakeX, shakeY);
+  gl.uniform3f(locFinal.ambFlash, ambR, ambG, ambB);
+  drawFSQuad(locFinal.pos);
+}
+
+/* ============================================================================
+   7. GRAND CHOREOGRAPHED 6-ACT FESTIVAL PROGRAM (夏の花火大会 演目)
+   ============================================================================ */
+const AUTO_PROGRAM = [
+  // Act 1: Opening (第一幕・夜空の幕開け)
+  { t: 0.4,  act: ['第一幕', '夜空の幕開け'] },
+  { t: 0.8,  x: 50, y: 0.25, type: 'shiniri',       color: 'kogane',   size: 1.25 },
+  { t: 3.4,  x: 32, y: 0.29, type: 'botan',         color: 'aka',      size: 1.05 },
+  { t: 3.8,  x: 68, y: 0.29, type: 'botan',         color: 'ao',       size: 1.05 },
+  { t: 6.8,  x: 50, y: 0.22, type: 'yaeshin',       color: 'sakura',   size: 1.32 },
+
+  // Act 2: Kaleidoscope & Artisan Shapes (第二幕・色彩と型物の競演)
+  { t: 10.6, act: ['第二幕', '色彩と型物の競演'] },
+  { t: 11.2, x: 35, y: 0.27, type: 'sakura_shape',  color: 'sakura',   size: 1.15 },
+  { t: 12.2, x: 65, y: 0.26, type: 'saturn',        color: 'asagi',    size: 1.18 },
+  { t: 15.2, x: 24, y: 0.30, type: 'yashinoki',     color: 'daidai',   size: 1.15 },
+  { t: 15.6, x: 76, y: 0.30, type: 'yashinoki',     color: 'midori',   size: 1.15 },
+  { t: 18.6, x: 50, y: 0.23, type: 'heart_shape',   color: 'aka',      size: 1.20 },
+
+  // Act 3: Thousand Flowers & Ghost Waves (第三幕・千輪と鬼火の舞)
+  { t: 22.0, act: ['第三幕', '千輪と鬼火の舞'] },
+  { t: 22.5, x: 50, y: 0.24, type: 'ghost',         color: 'murasaki', size: 1.30 },
+  { t: 26.2, x: 32, y: 0.26, type: 'hachi',         color: 'shiro',    size: 1.05 },
+  { t: 26.5, x: 68, y: 0.26, type: 'hachi',         color: 'kogane',   size: 1.05 },
+  { t: 29.2, x: 50, y: 0.22, type: 'senrin',        color: 'rainbow',  size: 1.35 },
+
+  // Act 4: Niagara Falls & Weeping Willows (第四幕・湖上のナイアガラ)
+  { t: 34.4, act: ['第四幕', '湖上のナイアガラ'] },
+  { t: 35.0, x: 50, y: 0.35, type: 'niagara',       color: 'shiro',    size: 1.0 },
+  { t: 36.8, x: 30, y: 0.22, type: 'yanagi',        color: 'kogane',   size: 1.25 },
+  { t: 37.3, x: 70, y: 0.22, type: 'yanagi',        color: 'shiro',    size: 1.25 },
+  { t: 40.2, x: 50, y: 0.20, type: 'yaeshin',       color: 'asagi',    size: 1.38 },
+
+  // Act 5: Wide Starmine Barrage (第五幕・ワイドスターマイン)
+  { t: 44.6, act: ['第五幕', 'ワイドスターマイン'] },
+  { t: 45.2, x: 50, y: 0.25, type: 'starmine',      color: 'rainbow',  size: 1.15 },
+  { t: 49.5, x: 35, y: 0.25, type: 'senrin',        color: 'sakura',   size: 1.18 },
+  { t: 49.9, x: 65, y: 0.25, type: 'senrin',        color: 'ao',       size: 1.18 },
+
+  // Act 6: Grand Finale (終幕・黄金錦冠と三尺玉)
+  { t: 54.4, act: ['終 幕', '黄金錦冠と三尺玉'] },
+  { t: 55.0, x: 20, y: 0.26, type: 'nishikikamuro', color: 'kogane',   size: 1.25 },
+  { t: 55.2, x: 80, y: 0.26, type: 'nishikikamuro', color: 'kogane',   size: 1.25 },
+  { t: 56.8, x: 36, y: 0.23, type: 'nishikikamuro', color: 'kogane',   size: 1.32 },
+  { t: 57.0, x: 64, y: 0.23, type: 'nishikikamuro', color: 'kogane',   size: 1.32 },
+  { t: 58.6, x: 50, y: 0.19, type: 'sanjakudama',   color: 'rainbow',  size: 1.48 }
+];
+const AUTO_LOOP_LEN = 66.5;
+
+let showMode = 'auto'; // 'auto' | 'manual' | 'custom'
+let hasStarted = false;
+let autoClock = 0;
+let autoCursor = 0;
+
+let customEvents = [];
+let customPlaying = false;
+let customClock = 0;
+let customCursor = 0;
+
+function updateAutoShow(dt) {
+  autoClock += dt;
+  while (autoCursor < AUTO_PROGRAM.length && autoClock >= AUTO_PROGRAM[autoCursor].t) {
+    const ev = AUTO_PROGRAM[autoCursor++];
+    if (ev.act) {
+      showActBanner(ev.act[0], ev.act[1]);
+    } else {
+      launchShell(ev.x, ev.y, ev.type, ev.color, ev.size);
+    }
+  }
+  if (autoClock >= AUTO_LOOP_LEN) {
+    autoClock = 0;
+    autoCursor = 0;
+  }
+}
+
+function updateCustomShow(dt) {
+  if (!customPlaying) return;
+  customClock += dt;
+  while (customCursor < customEvents.length && customClock >= customEvents[customCursor].t) {
+    const ev = customEvents[customCursor];
+    launchShell(ev.x, ev.y || 0.24, ev.type, ev.color, ev.size);
+    highlightChip(customCursor);
+    customCursor++;
+  }
+  const lastT = customEvents.length ? customEvents[customEvents.length - 1].t : 0;
+  if (customClock > lastT + 4.8) {
+    stopCustomShow(true);
+  }
+}
+
+function triggerMiniFinale() {
+  initAudio();
+  showToast('速射高潮・黃金錦冠連發！');
+  const xs = [18, 34, 50, 66, 82];
+  xs.forEach((p, idx) => {
+    scheduleTask(idx * 0.18, () => {
+      launchShell(p, randRange(0.24, 0.34), idx % 2 === 0 ? 'yaeshin' : 'botan', PRISM_IDS[idx % PRISM_IDS.length], 1.1);
+    });
+  });
+  scheduleTask(1.1, () => {
+    launchShell(28, 0.23, 'nishikikamuro', 'kogane', 1.28);
+    launchShell(72, 0.23, 'nishikikamuro', 'kogane', 1.28);
+  });
+  scheduleTask(1.8, () => {
+    launchShell(50, 0.19, 'sanjakudama', 'rainbow', 1.42);
+  });
+}
+
+/* ============================================================================
+   8. UI CONTROLS, DIRECTOR TIMELINE & INTERACTION
+   ============================================================================ */
+const $ = id => document.getElementById(id);
+let toastTimer = null;
+let bannerTimer = null;
+let selectedColor = 'kogane';
+
+function showToast(msg) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2500);
+}
+
+function showActBanner(num, title) {
+  $('actChip').textContent = `${num}・${title}`;
+  $('actNum').textContent = num;
+  $('actTitle').textContent = title;
+  const b = $('actBanner');
+  b.classList.add('show');
+  clearTimeout(bannerTimer);
+  bannerTimer = setTimeout(() => b.classList.remove('show'), 3600);
+}
+
+function setMode(m) {
+  showMode = m;
+  $('modeAuto').classList.toggle('active', m === 'auto');
+  $('modeManual').classList.toggle('active', m === 'manual');
+  $('modeCustom').classList.toggle('active', m === 'custom');
+  $('manualBar').classList.toggle('hidden', m !== 'manual');
+  $('panel').classList.toggle('hidden', m !== 'custom');
+
+  if (m === 'auto') {
+    showToast('自動花火大會 — 六幕完整演目');
+  } else if (m === 'manual') {
+    showToast('自由施放 — 點擊夜空任意高度發射');
+  } else {
+    showToast('自訂節目單 — 自由編排專屬花火秀');
+  }
+}
+
+function stopCustomShow(finished = false) {
+  customPlaying = false;
+  $('playBtn').classList.remove('u-hidden');
+  $('stopBtn').classList.add('u-hidden');
+  document.querySelectorAll('#timeline .chip').forEach(el => el.classList.remove('playing'));
+  if (finished) showToast('自訂花火秀演出圓滿落幕');
+}
+
+function highlightChip(idx) {
+  const chips = document.querySelectorAll('#timeline .chip');
+  chips.forEach((el, i) => el.classList.toggle('playing', i === idx));
+}
+
+function renderTimeline() {
+  const tl = $('timeline');
+  tl.innerHTML = '';
+  if (!customEvents.length) {
+    tl.innerHTML = '<span class="empty">節目單為空 — 可點擊「＋加入節目單」或「📜 載入範例演目」開始編排！</span>';
+    return;
+  }
+  customEvents.forEach((ev, i) => {
+    const tDef = TYPE_LIST.find(t => t.id === ev.type) || TYPE_LIST[0];
+    const col = pickColor(ev.color);
+    const chip = document.createElement('div');
+    chip.className = 'chip';
+    chip.innerHTML = `
+      <span class="dot" style="background:${col.hex}; color:${col.hex}"></span>
+      ${ev.t.toFixed(1)}s ・ ${tDef.ja} ・ ${ev.x}%
+      <button data-idx="${i}" title="移除">✕</button>
+    `;
+    tl.appendChild(chip);
+  });
+  tl.querySelectorAll('button').forEach(btn => {
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      customEvents.splice(+btn.dataset.idx, 1);
+      renderTimeline();
+    });
+  });
+}
+
+function updatePosLabel() {
+  const v = +$('posSlider').value;
+  const tag = v < 36 ? '左側' : v > 64 ? '右側' : '中央';
+  $('posVal').textContent = `${tag} (${v}%)`;
+}
+
+function initUI() {
+  // Populate Type dropdowns
+  const sel = $('typeSel');
+  const mSel = $('manualTypeSel');
+  const randOpt = document.createElement('option');
+  randOpt.value = 'random';
+  randOpt.textContent = '🎲 隨機傳統花火';
+  mSel.appendChild(randOpt);
+
+  TYPE_LIST.forEach(t => {
+    const o1 = document.createElement('option');
+    o1.value = t.id;
+    o1.textContent = `${t.ja} — ${t.desc}`;
+    sel.appendChild(o1);
+
+    const o2 = document.createElement('option');
+    o2.value = t.id;
+    o2.textContent = t.ja;
+    mSel.appendChild(o2);
+  });
+
+  // Manual color dropdown
+  const mCol = $('manualColorSel');
+  const randC = document.createElement('option');
+  randC.value = 'random';
+  randC.textContent = '🎲 隨機炎色';
+  mCol.appendChild(randC);
+  COLOR_IDS.forEach(id => {
+    const o = document.createElement('option');
+    o.value = id;
+    o.textContent = COLORS[id].name;
+    mCol.appendChild(o);
+  });
+
+  // Director Color Swatches
+  const swBox = $('swatches');
+  COLOR_IDS.forEach(id => {
+    const d = document.createElement('div');
+    d.className = `swatch ${id === selectedColor ? 'active' : ''}`;
+    d.style.background = COLORS[id].hex;
+    d.title = COLORS[id].name;
+    d.addEventListener('click', () => {
+      selectedColor = id;
+      swBox.querySelectorAll('.swatch').forEach(el => el.classList.remove('active'));
+      d.classList.add('active');
+    });
+    swBox.appendChild(d);
+  });
+
+  // Live Slider Labels (Fixed!)
+  $('sizeSlider').addEventListener('input', () => {
+    $('sizeVal').textContent = SIZE_LABELS[+$('sizeSlider').value];
+  });
+  $('manualSizeSlider').addEventListener('input', () => {
+    $('manualSizeVal').textContent = SIZE_LABELS[+$('manualSizeSlider').value].split(' ')[0];
+  });
+  $('posSlider').addEventListener('input', updatePosLabel);
+  updatePosLabel();
+
+  // Start Curtain
+  $('startBtn').addEventListener('click', () => {
+    initAudio();
+    hasStarted = true;
+    $('overlay').classList.add('hidden');
+    // Launch a welcoming opening golden chrysanthemum immediately!
+    autoClock = 0;
+    autoCursor = 0;
+  });
+
+  // Navigation
+  $('modeAuto').addEventListener('click', () => setMode('auto'));
+  $('modeManual').addEventListener('click', () => setMode('manual'));
+  $('modeCustom').addEventListener('click', () => setMode('custom'));
+  $('finaleBtn').addEventListener('click', triggerMiniFinale);
+
+  $('soundBtn').addEventListener('click', () => {
+    initAudio();
+    soundEnabled = !soundEnabled;
+    $('soundBtn').textContent = soundEnabled ? '🔊' : '🔇';
+    updateAudioSettings();
+    showToast(soundEnabled ? '音效已開啟' : '已靜音');
+  });
+
+  const toggleZen = () => {
+    document.body.classList.toggle('zen-mode');
+  };
+  $('zenBtn').addEventListener('click', toggleZen);
+  $('zenExitBtn').addEventListener('click', toggleZen);
+
+  // Settings Modal
+  $('settingsBtn').addEventListener('click', () => $('settingsModal').classList.add('show'));
+  $('closeSettingsBtn').addEventListener('click', () => {
+    const prevQ = SETTINGS.quality;
+    SETTINGS.quality = $('qualitySel').value;
+    SETTINGS.waterReflection = $('waterSel').value === 'on';
+    SETTINGS.smokeEnabled = $('smokeSel').value === 'on';
+    SETTINGS.audioDelay = $('audioDelaySel').value === 'on';
+    SETTINGS.ambience = $('ambienceSel').value === 'on';
+    SETTINGS.cameraShake = $('shakeSel').value === 'on';
+    if (!SETTINGS.smokeEnabled) smokes.length = 0;
+    if (prevQ !== SETTINGS.quality) {
+      allocateGeometryBuffers();
+      handleResize();
+    }
+    updateAudioSettings();
+    $('settingsModal').classList.remove('show');
+    showToast('畫質與系統設定已套用');
+  });
+
+  // Director Timeline Buttons
+  $('addBtn').addEventListener('click', () => {
+    const type = $('typeSel').value;
+    const size = SIZE_SCALES[+$('sizeSlider').value];
+    const x = +$('posSlider').value;
+    const t = Math.max(0, parseFloat($('timeInput').value) || 0);
+    customEvents.push({ t, x, y: randRange(0.20, 0.30), type, color: selectedColor, size });
+    customEvents.sort((a, b) => a.t - b.t);
+    $('timeInput').value = (t + 2.0).toFixed(1);
+    renderTimeline();
+    showToast(`已排入 @ ${t.toFixed(1)}s`);
+  });
+
+  $('randBtn').addEventListener('click', () => {
+    const type = TYPE_LIST[Math.floor(Math.random() * TYPE_LIST.length)].id;
+    const color = COLOR_IDS[Math.floor(Math.random() * COLOR_IDS.length)];
+    const size = SIZE_SCALES[1 + Math.floor(Math.random() * 2)];
+    const x = Math.round(randRange(18, 82));
+    const t = customEvents.length ? customEvents[customEvents.length - 1].t + 1.8 : 0.5;
+    customEvents.push({ t, x, y: randRange(0.20, 0.32), type, color, size });
+    customEvents.sort((a, b) => a.t - b.t);
+    $('timeInput').value = (t + 2.0).toFixed(1);
+    renderTimeline();
+  });
+
+  $('presetBtn').addEventListener('click', () => {
+    customEvents = [
+      { t: 0.5,  x: 50, y: 0.25, type: 'shiniri',       color: 'kogane',   size: 1.24 },
+      { t: 2.8,  x: 28, y: 0.27, type: 'sakura_shape',  color: 'sakura',   size: 1.15 },
+      { t: 3.1,  x: 72, y: 0.27, type: 'saturn',        color: 'asagi',    size: 1.15 },
+      { t: 6.0,  x: 50, y: 0.23, type: 'senrin',        color: 'rainbow',  size: 1.32 },
+      { t: 9.8,  x: 50, y: 0.24, type: 'ghost',         color: 'murasaki', size: 1.25 },
+      { t: 13.0, x: 50, y: 0.35, type: 'niagara',       color: 'shiro',    size: 1.00 },
+      { t: 15.0, x: 30, y: 0.22, type: 'nishikikamuro', color: 'kogane',   size: 1.32 },
+      { t: 15.3, x: 70, y: 0.22, type: 'nishikikamuro', color: 'kogane',   size: 1.32 },
+      { t: 17.5, x: 50, y: 0.19, type: 'sanjakudama',   color: 'rainbow',  size: 1.50 }
+    ];
+    $('timeInput').value = '20.0';
+    renderTimeline();
+    showToast('已載入九發傳統範例演目');
+  });
+
+  $('clearBtn').addEventListener('click', () => {
+    stopCustomShow(false);
+    customEvents = [];
+    $('timeInput').value = '0.5';
+    renderTimeline();
+  });
+
+  $('playBtn').addEventListener('click', () => {
+    if (!customEvents.length) { showToast('節目單是空的，請先加入或載入範例演目'); return; }
+    initAudio();
+    customClock = 0; customCursor = 0; customPlaying = true;
+    $('playBtn').classList.add('u-hidden');
+    $('stopBtn').classList.remove('u-hidden');
+    showToast('開始播放自訂演目');
+  });
+
+  $('stopBtn').addEventListener('click', () => stopCustomShow(false));
+
+  // Click anywhere on sky to launch!
+  canvas.addEventListener('pointerdown', e => {
+    if (!hasStarted) return;
+    initAudio();
+    const xPct = Math.max(8, Math.min(92, (e.clientX / viewW) * 100));
+    const horizonPx = viewH * (1 - HORIZON_FRAC);
+    const clickY = Math.min(e.clientY, horizonPx * 0.78);
+    const yFrac = Math.max(0.11, clickY / viewH);
+
+    let typeId, colorId, sizeScale;
+    if (showMode === 'manual') {
+      const mt = $('manualTypeSel').value;
+      const mc = $('manualColorSel').value;
+      typeId = mt === 'random' ? TYPE_LIST[Math.floor(Math.random() * (TYPE_LIST.length - 2))].id : mt;
+      colorId = mc === 'random' ? COLOR_IDS[Math.floor(Math.random() * COLOR_IDS.length)] : mc;
+      sizeScale = SIZE_SCALES[+$('manualSizeSlider').value];
+    } else {
+      typeId = TYPE_LIST[Math.floor(Math.random() * (TYPE_LIST.length - 2))].id;
+      colorId = COLOR_IDS[Math.floor(Math.random() * COLOR_IDS.length)];
+      sizeScale = randRange(1.0, 1.32);
+    }
+    launchShell(xPct, yFrac, typeId, colorId, sizeScale);
+  });
+
+  // Keyboard shortcuts
+  window.addEventListener('keydown', e => {
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+    if (e.code === 'Space') {
+      e.preventDefault();
+      if (!hasStarted) { $('startBtn').click(); return; }
+      const type = TYPE_LIST[Math.floor(Math.random() * (TYPE_LIST.length - 2))].id;
+      const col = COLOR_IDS[Math.floor(Math.random() * COLOR_IDS.length)];
+      launchShell(randRange(18, 82), randRange(0.18, 0.34), type, col, randRange(1.05, 1.35));
+    } else if (e.key === 'f' || e.key === 'F') {
+      if (hasStarted) triggerMiniFinale();
+    } else if (e.key === 'm' || e.key === 'M') {
+      $('soundBtn').click();
+    } else if (e.key === 'h' || e.key === 'H') {
+      toggleZen();
+    }
+  });
+
+  window.addEventListener('resize', handleResize);
+}
+
+/* ============================================================================
+   9. MAIN ANIMATION LOOP
+   ============================================================================ */
+let lastTS = performance.now();
+
+function tick(now) {
+  const dt = Math.min(0.05, Math.max(0.001, (now - lastTS) / 1000));
+  lastTS = now;
+
+  if (hasStarted) {
+    if (showMode === 'auto') updateAutoShow(dt);
+    else if (showMode === 'custom') updateCustomShow(dt);
+  } else {
+    // Gentle atmospheric preview behind opening curtain
+    if (Math.random() < dt * 0.42 && activeShells.length < 2) {
+      const types = ['shiniri', 'yaeshin', 'nishikikamuro', 'botan'];
+      launchShell(randRange(22, 78), randRange(0.20, 0.32),
+        types[Math.floor(Math.random() * types.length)],
+        COLOR_IDS[Math.floor(Math.random() * COLOR_IDS.length)], 1.15);
+    }
+  }
+
+  updateSimulation(dt);
+  renderFrame(now * 0.001);
+  requestAnimationFrame(tick);
+}
+
+allocateGeometryBuffers();
+handleResize();
+initUI();
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
